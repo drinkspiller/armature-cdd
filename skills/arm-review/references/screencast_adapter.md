@@ -79,17 +79,19 @@ run through the legacy `CDPRecorder` path unchanged.
 -   In-app overlays (`#armature-rec-root`, `#armature-rec-spot`,
     `#armature-rec-coach` and its eyebrow/badge/primary/secondary/steps
     children, `#armature-rec-beat`, `#armature-rec-cursor`,
-    `#armature-rec-chip`, `#armature-rec-ff-chip`) are built only with
+    `#armature-rec-ff-chip`) are built only with
     `document.createElement`, `document.createElementNS`, `.textContent`, and
     `.style.cssText`.
 -   **Strict Ban:** Never use `.innerHTML`, `.outerHTML`, or
     `insertAdjacentHTML` in overlay or card scripts.
 -   **Warm Amber Visual System & Referent Rule:** Direction C black cards use
     `#FDD663` accents (`15.0:1`). In-app Step Cards (`#armature-rec-coach`),
-    compact Beat Hints (`#armature-rec-beat`), and top-center status pills
-    (`#armature-rec-chip`, `#armature-rec-ff-chip`) share the Warm Amber Note
+    compact Beat Hints (`#armature-rec-beat`), and the timelapse-only
+    fast-forward pill (`#armature-rec-ff-chip`) share the Warm Amber Note
     palette (`#FDD663` bg, `#181200` ink, `13.3:1`) paired with a matching
-    `#FDD663` spotlight ring (`getBoundingClientRect()` at render time). Setting
+    `#FDD663` spotlight ring (`getBoundingClientRect()` at render time). No
+    persistent `"Scenario X of Y"` chip overlays the live application (scenario
+    numbering appears only on the black transition title cards). Setting
     `selector` shows the spotlight ring and attaches a directional pointer tail;
     omitting `selector` drops both ring and tail so stage-narrative Step Cards
     float in the bottom-center margin.
