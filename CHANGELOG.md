@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.44.0] - 2026-12-01
+
+### Added
+
+-   **3-Arm Cross-Family Review Tournament, Peer Falsification & Deep Checklists
+    in `/arm-review` (`skills/arm-review/SKILL.md`,
+    `skills/arm-review/references/review_loop_adapter.md`,
+    `skills/arm-review/references/deep_review_checklists.md`)**: Upgraded
+    `ADR 0015` code audits with an adaptive sizing gate (`< 30` LoC / `--fast`
+    fast-path vs. `>= 30` LoC 3-Round Cross-Family Tournament pairing Arm A
+    linter/adapter baseline, blinded Arm B adversarial
+    state-machine/concurrency/parity/security critic, and blinded cross-family
+    Arm C architecture/necessity/rollout-skew/test-anti-pattern critic alongside
+    `spec_and_adr_verifier`), Round 2 peer cross-grading & adversarial
+    falsification (`KEEP` vs. `FALSIFIED`), Round 3 Borda synthesis with
+    mechanical citation verification, strict `INTRODUCED` vs. `PRE-EXISTING`
+    diff attribution, and universal deep review checklists bundled under
+    `skills/arm-review/references/deep_review_checklists.md`.
+
 ## [0.43.0] - 2026-11-23
 
 ### Added

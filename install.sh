@@ -127,7 +127,7 @@ done
 parse_flags "$@"
 
 
-VERSION="0.43.0"
+VERSION="0.44.0"
 
 # --- Resolve source directory (relative to this script) ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
