@@ -41,6 +41,9 @@ the developer through automated interactive manual testing across scenarios.
     -   `--report-only`: Run a single-pass read-only Code Audit
         (`MAX_ITERATIONS = 1`) with zero automatic code mutations, writing all
         findings directly to `review.md`.
+    -   `--fast`: Force the `TINY` fast-path (skip multi-round cross-family
+        tournament subagents; run deterministic linters / host adapter plus a
+        direct audit against `references/deep_review_checklists.md`).
     -   `--record`: Explicitly enable automated live-application screencast or
         screenshot capture during Step 2.5 (`ADR 0019`, detailed in
         `references/screencast_adapter.md`).
@@ -148,36 +151,67 @@ Execute an iterative **Review $\to$ Deduplicate $\to$ Repair $\to$ Re-Verify**
 loop across up to **`MAX_ITERATIONS = 3`** passes (`iteration = 1..3`, or `1`
 pass with zero file edits when `--report-only` is specified):
 
-1.  **3-Tier Runtime-Polymorphic Review Dispatch:**
+1.  **3-Tier Runtime-Polymorphic Review Dispatch & 3-Arm Cross-Family Tournament
+    (see `references/review_loop_adapter.md` and
+    `references/deep_review_checklists.md`):**
 
-    -   **Tier 1 — Host Review-Loop Adapter:** When an active platform rule
-        provides a **Review Loop Host Adapter**, invoke the host adapter
+    -   **Adaptive Sizing Gate:** Use the `TINY` fast-path (`< 30` modified LoC
+        across code/configs, docs/markdown-only, or `--fast`) to run
+        deterministic linters (or any active host adapter) plus a single direct
+        line-by-line audit against `references/deep_review_checklists.md` and
+        `spec_and_adr_verifier`. For `STANDARD / HIGH-RISK` diffs (`>= 30`
+        modified LoC touching code/configs), run the **3-Round Cross-Family
+        Tournament** (Round 1 Parallel Discovery → Round 2 Peer Cross-Grading &
+        Adversarial Falsification → Round 3 Borda Synthesis & Mechanical Citation
+        Gate).
+    -   **Tier 1 — Host Review-Loop Adapter (When Active):** When an active
+        platform rule provides a **Review Loop Host Adapter** (detailed in
+        `references/review_loop_adapter.md`), run it as **Arm A**
         (`start_new_loop=true` on `iteration == 1`, `start_new_loop=false` on
         `iteration > 1`; counting comments strictly via `len(comments)` from the
-        top-level JSON array) in parallel with the **Armature CDD Context
-        Verifier** (`spec_and_adr_verifier`).
-    -   **Tier 2 — Cross-Platform Multi-Agent Panel (Parallel Read-Only
+        top-level JSON array and verifying file/line/hunk citations) in parallel
+        with blinded Arm B, blinded cross-family Arm C, and
+        `spec_and_adr_verifier`, then execute Round 2 peer falsification and
+        Round 3 Borda synthesis on `>= 1` candidate findings.
+    -   **Tier 2 — Cross-Platform Multi-Agent Tournament (Parallel Read-Only
         Subagents):** When no host adapter is active and multi-agent delegation
-        is available, fan out three read-only reviewers (`workspace: "inherit"`)
-        plus deterministic linters:
-        1.  `spec_and_adr_verifier` (`include_intent: true`): Receives the VCS
-            diff plus `spec.md`, `plan.md`, `adr/*.md`, `terms.md`,
-            `manual_testing.md`, and active `legacy_fences`.
-        2.  `code_taste_style_verifier` (`include_intent: false`): **Blinded to
-            author commit messages and track rationale** to prevent confirmation
-            bias; audits modularity, readability, `product-guidelines.md`, and
-            `code_styleguides/*.md`.
-        3.  `correctness_security_verifier` (`include_intent: false`): **Blinded
-            to author intent**; audits concurrency/race conditions, null/error
-            handling, hardcoded secrets/PII/XSS, and unit test coverage gaps.
-        4.  `deterministic_linter_runner`: Executes the repository's configured
-            formatter and linter checks from `tech-stack.md` / `workflow.md`.
+        is available, fan out in parallel (`workspace: "inherit"`):
+        1.  **Arm A (`deterministic_linter_runner`):** Executes the repository's
+            configured formatter, linter, and static-analysis checks from
+            `tech-stack.md` / `workflow.md`.
+        2.  **Arm B (`correctness_security_verifier` — Blinded,
+            `include_intent: false`):** Blinded to author intent; uses
+            `references/deep_review_checklists.md` §A to hunt for state-machine
+            races, optimistic UI partial-payload loss, storage/fake parity
+            drift, lease ordering, silent error swallowing, validator field
+            mismatches, multi-tenant/cache-key security scoping, hardcoded
+            secrets/PII/XSS, and build/config traps.
+        3.  **Arm C (`code_taste_style_verifier` — Cross-Family Architecture,
+            Necessity & Test Critic — Blinded, `include_intent: false`):**
+            Blinded to author commit messages and track rationale; uses a
+            distinct model family when supported by the harness (falling back to
+            the primary model otherwise) and
+            `references/deep_review_checklists.md` §B to audit per-hunk surgical
+            necessity, companion-change rollout skew, claims-vs-code
+            contradictions, config consistency, modularity/readability
+            (`product-guidelines.md`, `code_styleguides/*.md`), `INTRODUCED` vs.
+            `PRE-EXISTING` attribution, and test anti-patterns (Mock Echo,
+            Happy-Path Only, Mirror Tests).
+        4.  **Armature CDD Context Verifier (`spec_and_adr_verifier`,
+            `include_intent: true`):** Receives the VCS diff plus `spec.md`,
+            `plan.md`, `adr/*.md`, `terms.md`, `manual_testing.md`, and active
+            `legacy_fences`.
+        5.  On `>= 1` candidate findings from Arms A–C (on `>= 30` LoC diffs),
+            run **Round 2 Peer Cross-Grading & Adversarial Falsification** (Arm
+            B and Arm C cross-examine peer findings against files on disk,
+            marking each `KEEP` or `FALSIFIED` with 1-line proofs and
+            scorecards) and **Round 3 Borda Synthesis & Mechanical Citation
+            Gate** before deduplication.
     -   **Tier 3 — Single-Agent Sequential Multi-Perspective Pass:** On
         single-threaded harnesses (or small diffs where subagent fan-out is
-        unavailable), evaluate the three verifier rubrics
-        (`spec_and_adr_verifier` with intent; `code_taste_style_verifier` and
-        `correctness_security_verifier` blinded to author self-justification)
-        and deterministic linters sequentially.
+        unavailable), evaluate the blinded §A/§B checklists,
+        `spec_and_adr_verifier` (with intent), and deterministic linters
+        sequentially.
 
 2.  **Cross-Reviewer Deduplication, 2D `P0–P3` $\times$ `S0–S3` Ordering &
     Spec/ADR Precedence:**

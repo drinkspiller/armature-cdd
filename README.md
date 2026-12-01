@@ -337,8 +337,10 @@ Once installed, the `/arm-*` commands are available globally in chat:
 :                  : review-and-repair and drift checks                      :
 | `/arm-status`    | View trajectory and contract health across all active   |
 :                  : tracks (auto-updates mechanical drift)                  :
-| `/arm-review`    | Multi-expert iterative review-and-repair loop against   |
-:                  : living runbooks and ADRs                                :
+| `/arm-review`    | 3-arm cross-family review-and-repair tournament with    |
+:                  : peer falsification & deep checklists, guided manual     :
+:                  : testing, and live screencast capture (`--record`,       :
+:                  : `--fast`)                                               :
 | `/arm-drift`     | Multi-directory fixpoint auditor (`--full`, `--since`)  |
 :                  : catching non-Armature commits and syncing code/doc gaps :
 | `/arm-chat`      | Ceremony-free context ingestion with automatic glossary |
@@ -725,4 +727,4 @@ Armature preserves **transparent dual-discovery**:
 
 ## Version
 
-Current: **v0.43.0** — See [CHANGELOG.md](CHANGELOG.md) for release notes.
+Current: **v0.44.0** — See [CHANGELOG.md](CHANGELOG.md) for release notes.
