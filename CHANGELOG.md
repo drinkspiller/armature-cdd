@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.43.2] - 2026-12-01
+
+### Removed
+
+-   **Persistent In-App `"Scenario X of Y"` Chip Overlay
+    (`skills/arm-review/scripts/instructional_reel.py`,
+    `skills/arm-review/scripts/test_instructional_reel.py`,
+    `skills/arm-review/references/screencast_adapter.md`)**:
+    Removed `#armature-rec-chip`, `window.__armRec.chip()`,
+    `ReelRecorder.set_chip()`, and the `chip` frame-log field so top app
+    navigation headers are never obscured during live recordings. Scenario
+    numbering remains on the black transition title cards, and the
+    timelapse-only `#armature-rec-ff-chip` (`Fast-forward ×N`) pill is
+    unchanged.
+
+## [0.43.1] - 2026-11-26
+
+### Fixed
+
+-   **Screencast Overlay Top Layer Promotion Above Popover Backdrops
+    (`skills/arm-review/scripts/cdp_screencast_recorder.py`,
+    `skills/arm-review/scripts/instructional_reel.py`,
+    `skills/arm-review/scripts/test_cdp_screencast_recorder.py`,
+    `skills/arm-review/scripts/test_instructional_reel.py`)**: Extracted a
+    shared `TOP_LAYER_PROMOTER_JS` (`createTopLayerPromoter`) helper in
+    `cdp_screencast_recorder.py` used by both the standalone `OVERLAY_INIT_JS`
+    root (`#cdp-demo-overlay-root`) and the instructional reel root
+    (`#armature-rec-root`), promoting overlays with `popover="manual"` and
+    transparent `::backdrop`. Hooks capture-phase `beforetoggle` plus
+    `showModal`, `showPopover`, and `togglePopover` prototypes to queue a
+    microtask re-promotion immediately after light-DOM or Shadow-DOM Top Layer
+    opens (eliminating post-click blurred frames), clears finished entrance
+    animations on `animationend`, and restores Top Layer ordering after
+    `save_clean_screenshot()`.
+
 ## [0.43.0] - 2026-11-23
 
 ### Added

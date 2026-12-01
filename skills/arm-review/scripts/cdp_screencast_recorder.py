@@ -34,15 +34,110 @@ import time
 import urllib.parse
 import urllib.request
 
-OVERLAY_INIT_JS = r"""
+TOP_LAYER_PROMOTER_JS = r"""
+  const createTopLayerPromoter = (root) => {
+    const supportsPopover = typeof root.showPopover === 'function';
+    if (supportsPopover) {
+      root.setAttribute('popover', 'manual');
+    }
+    const pendingTargets = new Set();
+    let promoteQueued = false;
+    const promoteTopLayer = (force = false) => {
+      if (!supportsPopover || !root.isConnected || root.style.display === 'none') {
+        return;
+      }
+      try {
+        if (!root.matches(':popover-open')) {
+          root.showPopover();
+        } else if (force) {
+          root.hidePopover();
+          root.showPopover();
+        }
+      } catch (_e) {}
+    };
+    const isOpenTopLayer = (el) => {
+      if (!el || !el.isConnected || el === root || root.contains(el)) {
+        return false;
+      }
+      if (el.tagName === 'DIALOG') return Boolean(el.open);
+      try {
+        return Boolean(el.matches && el.matches(':popover-open'));
+      } catch (_e) {
+        return false;
+      }
+    };
+    const schedulePromote = (target) => {
+      if (!target || target === root || root.contains(target)) return;
+      pendingTargets.add(target);
+      if (promoteQueued) return;
+      promoteQueued = true;
+      queueMicrotask(() => {
+        promoteQueued = false;
+        let hasOpen = false;
+        for (const el of pendingTargets) {
+          if (isOpenTopLayer(el)) {
+            hasOpen = true;
+            break;
+          }
+        }
+        pendingTargets.clear();
+        if (hasOpen) promoteTopLayer(true);
+      });
+    };
+    document.addEventListener('beforetoggle', (e) => {
+      const t = e && e.target;
+      if (!t || t.tagName === 'DETAILS' || e.newState !== 'open') return;
+      schedulePromote(t);
+    }, true);
+    const hookKey = '__cdpTopLayerHook';
+    const wrapOpenMethod = (proto, method) => {
+      if (!proto || typeof proto[method] !== 'function') return;
+      const orig = proto[method];
+      if (orig[hookKey]) {
+        orig[hookKey].fn = schedulePromote;
+        return;
+      }
+      const state = { fn: schedulePromote };
+      const wrapped = function(...args) {
+        const res = orig.apply(this, args);
+        state.fn(this);
+        return res;
+      };
+      wrapped[hookKey] = state;
+      proto[method] = wrapped;
+    };
+    wrapOpenMethod(
+      window.HTMLDialogElement && window.HTMLDialogElement.prototype,
+      'showModal'
+    );
+    wrapOpenMethod(
+      window.HTMLElement && window.HTMLElement.prototype,
+      'showPopover'
+    );
+    wrapOpenMethod(
+      window.HTMLElement && window.HTMLElement.prototype,
+      'togglePopover'
+    );
+    return promoteTopLayer;
+  };
+"""
+
+_OVERLAY_INIT_JS_TEMPLATE = r"""
 (() => {
   if (document.getElementById('cdp-demo-overlay-root')) return true;
   const root = document.createElement('div');
   root.id = 'cdp-demo-overlay-root';
-  root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:999999;overflow:hidden;';
+  root.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;' +
+      'max-width:none;max-height:none;margin:0;padding:0;border:0;' +
+      'background:transparent;overflow:visible;pointer-events:none;' +
+      'z-index:2147483646;';
 
   const style = document.createElement('style');
   style.textContent = `
+    #cdp-demo-overlay-root::backdrop {
+      display: none !important;
+      background: transparent !important;
+    }
     #cdp-demo-cursor {
       position: fixed;
       left: 720px;
@@ -232,8 +327,14 @@ OVERLAY_INIT_JS = r"""
 
   (document.body || document.documentElement).appendChild(root);
 
+__TOP_LAYER_PROMOTER__
+  const promoteTopLayer = createTopLayerPromoter(root);
+  promoteTopLayer(false);
+
   window.__cdpDemoState = { x: 720, y: 450 };
+  window.__cdpDemoPromoteTopLayer = promoteTopLayer;
   window.__cdpDemoSetCursor = (x, y, clicking) => {
+    promoteTopLayer();
     window.__cdpDemoState.x = x;
     window.__cdpDemoState.y = y;
     const c = document.getElementById('cdp-demo-cursor');
@@ -244,6 +345,7 @@ OVERLAY_INIT_JS = r"""
     }
   };
   window.__cdpDemoPulseRipple = (x, y) => {
+    promoteTopLayer();
     const r = document.createElement('div');
     r.className = 'cdp-demo-ripple';
     r.style.left = `${Math.round(x)}px`;
@@ -252,6 +354,7 @@ OVERLAY_INIT_JS = r"""
     setTimeout(() => { r.remove(); }, 520);
   };
   window.__cdpDemoHighlightSelector = (selector) => {
+    promoteTopLayer();
     const box = document.getElementById('cdp-demo-target-box');
     if (!box) return;
     if (!selector) {
@@ -276,6 +379,7 @@ OVERLAY_INIT_JS = r"""
     box.style.opacity = '1';
   };
   window.__cdpDemoSetCaption = (badge, title, subtitle, position) => {
+    promoteTopLayer();
     const h = document.getElementById('cdp-demo-caption-hud');
     if (!h) return;
     if (!badge && !title && !subtitle) {
@@ -297,6 +401,10 @@ OVERLAY_INIT_JS = r"""
   return true;
 })();
 """
+
+OVERLAY_INIT_JS = _OVERLAY_INIT_JS_TEMPLATE.replace(
+    "__TOP_LAYER_PROMOTER__", TOP_LAYER_PROMOTER_JS
+)
 
 
 class MiniCDPWebSocket:
@@ -844,14 +952,20 @@ class CDPRecorder:
     self.mask_sensitive_dom()
     self.eval_js(
         "(() => { const el = document.getElementById('cdp-demo-overlay-root');"
-        " if (el) el.style.display = 'none'; })()"
+        " if (!el) return;"
+        " el.style.display = 'none';"
+        " try { if (el.matches(':popover-open')) el.hidePopover(); }"
+        " catch (_e) {} })()"
     )
     shot = self.call("Page.captureScreenshot", {"format": "png"})
     with open(out_path, "wb") as f:
       f.write(base64.b64decode(str(shot["data"])))
     self.eval_js(
         "(() => { const el = document.getElementById('cdp-demo-overlay-root');"
-        " if (el) el.style.display = ''; })()"
+        " if (!el) return;"
+        " el.style.display = '';"
+        " if (window.__cdpDemoPromoteTopLayer)"
+        " window.__cdpDemoPromoteTopLayer(true); })()"
     )
     return out_path
 
@@ -1036,6 +1150,12 @@ class CDPRecorder:
           "of implemented functionality MUST load the live running application "
           "server (http:// or https://) in a real headless browser."
       )
+    if scheme == "https" and (parsed.hostname or "").lower() in (
+        "localhost",
+        "127.0.0.1",
+    ):
+      self.call("Security.enable")
+      self.call("Security.setIgnoreCertificateErrors", {"ignore": True})
     self.call("Page.navigate", {"url": url})
     time.sleep(wait_sec)
     self.ensure_overlay()
