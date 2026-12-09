@@ -16,13 +16,15 @@
         "rules/armature_protocol.md": "8b9884fc52cb00c049e28532bf997b189be60e32c44f681a443cfcd59f3194af",
         "skills/arm-chat/SKILL.md": "6b78a5663535cb4d3b470da3d7490722fec5d09839dab31eb8e9f3927b6e6605",
         "skills/arm-drift/SKILL.md": "9b9f9f481e82d6de75a69cedab56ea1246297c0e42e4e2e09440e53401840807",
-        "skills/arm-implement/SKILL.md": "7b1a5abac6e302ff89e05dcd61be459bdecfcf7910ae497882c31d80cd291c05",
+        "skills/arm-implement/SKILL.md": "5908b0d3ba5c678d36bb419eb223207104658427e8f5287d4b9627beff1fc783",
         "skills/arm-implement/references/async_delegation.md": "cf094a4452a58acaeb04a0bbf4d6ae169382d4d3ae59dd0cc0c06fca02a3af71",
         "skills/arm-new-track/SKILL.md": "048a2acc3bf8ef002e25e979156af4e37ed91b4918a33f1fc63310c79962cd42",
         "skills/arm-new-track/references/ask_question_guide.md": "d78082bee30d7916f78f9147caee4dda670f2f54e92470acb2ab8667d452c647",
         "skills/arm-new-track/references/interview_formatting.md": "bb3de84d1c9a7e0ed10647a1f9ec20b9a002c31c9b3db5e4b4679e3260a9d0d3",
         "skills/arm-new-track/scripts/validate_flow_specs.py": "819e8e628d0324729d81503308fa2318579e2082e014cf637e4899715c23b11c",
-        "skills/arm-review/SKILL.md": "fbc8bad59acd55368f22cb3234101996a411b116df866590d63330ae6fd9eda9",
+        "skills/arm-review/SKILL.md": "bafcf7855fbc2d0350895e38a491090130ef4d8749ada64eaeca48980ffb0ae0",
+        "skills/arm-review/references/deep_review_checklists.md": "a3b904be795dea9c8849602d632778d95c48eb162994812cd462223d6b731d16",
+        "skills/arm-review/references/review_loop_adapter.md": "af044d6c41a8cd5958daf196f38f72bc218895121a089ea9fe98b6bc445a95d8",
         "skills/arm-review/references/screencast_adapter.md": "09b9f00e8532356d7fd9e90d6a4b67556cc4b92d0751f6d235320c446f885af4",
         "skills/arm-setup/SKILL.md": "8398fa5d8604b4e7261c654b57415ac3f1c4d4db16d47c061b012e5f5b960c7a",
         "skills/arm-setup/assets/adr_template.md": "7b33352d0b3f6af4b730fab44b6453b166decced8fa127fe708dfaa4c85d295a",
@@ -38,13 +40,13 @@
         "system_prompt_addition_chars": 29811,
         "always_on_tokens_est": 6750,
         "system_prompt_addition_tokens_est": 7452,
-        "total_pack_chars": 391967,
-        "total_pack_tokens_est": 97991,
-        "files": 21,
+        "total_pack_chars": 412530,
+        "total_pack_tokens_est": 103132,
+        "files": 23,
         "skills": 8
       },
-      "git_head": "65e252a6d6efaad0faa898cbefc8bdcc05b2f9e0",
-      "dirty_files": 13
+      "git_head": "31140a74ba7f8db94a5727d4ba00b02cc3dfa048",
+      "dirty_files": 15
     }
   },
   "excluded": {}

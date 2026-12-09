@@ -2,8 +2,9 @@
 
 This document is the interface contract for the v2 benchmark. It replaces the v1
 harness (`legacy_v1/`), whose problems are documented in
-[`legacy_v1/README.md`](legacy_v1/README.md). Every module below is
-standard-library Python 3.10+ with zero third-party dependencies.
+[`METHODOLOGY.md` §1](METHODOLOGY.md#1-why-v1-was-archived-legacy_v1). Every
+module below is standard-library Python 3.10+ with zero third-party
+dependencies.
 
 ## Goals (each maps to a v1 failure)
 
@@ -25,10 +26,13 @@ standard-library Python 3.10+ with zero third-party dependencies.
 evals/cdd_sdd_benchmark/
   DESIGN.md                 # this contract
   METHODOLOGY.md            # reader-facing methodology + limitations (written last)
-  run_benchmark.py          # CLI: run / judge / report / verify
+  run_benchmark.py          # CLI: run / judge / report / verify / calibrate
+  release.sh                # 6-stage release pipeline (4-stage with --smoke)
+  smoke_config.json         # 90-cell stratified smoke-gate config
   fetch_packs.py            # downloads pinned upstream packs into .pack_cache/
   leakage_audit.py          # n-gram overlap of every pack vs every scenario
   bench/
+    __init__.py             # package marker pointing to ../DESIGN.md
     schema.py               # dataclasses + validators (owned by coordinator)
     gemini_client.py        # REST client, function calling, usage, retries
     sandbox.py              # Sandbox, tools, mocks, action log, diff
@@ -41,13 +45,15 @@ evals/cdd_sdd_benchmark/
     report.py               # markdown report (internal + public variants)
   frameworks/
     registry.json           # public frameworks
-    registry_internal.json  # internal-only frameworks (never ported to OSS)
+    registry_dev.json       # local unreleased OSS dev pack registry
     packs.lock.json         # pinned commits + sha256 of every loaded file
+    packs_dev.lock.json     # pinned hashes for local unreleased dev packs
   tasks/
     core_v2.jsonl           # 30 scenarios rewritten from v1 in neutral language
     heldout_v2.jsonl        # 30 scenarios by an isolated author
   calibration/
     sample_for_labeling.py  # stratified 100-item human labeling sheet
+    auto_label.py           # automated calibration labeler
     compute_agreement.py    # Cohen's kappa judge-vs-human and judge-vs-judge
   results/<run_id>/         # rollouts.jsonl, manifest.json, report.md
   legacy_v1/                # v1 harness, data, and history (deprecated, kept for audit)

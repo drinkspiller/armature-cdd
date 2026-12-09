@@ -180,33 +180,28 @@ pass with zero file edits when `--report-only` is specified):
             configured formatter, linter, and static-analysis checks from
             `tech-stack.md` / `workflow.md`.
         2.  **Arm B (`correctness_security_verifier` — Blinded,
-            `include_intent: false`):** Blinded to author intent; uses
-            `references/deep_review_checklists.md` §A to hunt for state-machine
-            races, optimistic UI partial-payload loss, storage/fake parity
-            drift, lease ordering, silent error swallowing, validator field
-            mismatches, multi-tenant/cache-key security scoping, hardcoded
-            secrets/PII/XSS, and build/config traps.
+            `include_intent: false`):** Blinded to author intent; applies every
+            section of `references/deep_review_checklists.md` §A plus any
+            harvested static-analysis, mutation, or coverage leads, tracing
+            callers, validators, sibling repositories, and cited companion
+            changes.
         3.  **Arm C (`code_taste_style_verifier` — Cross-Family Architecture,
             Necessity & Test Critic — Blinded, `include_intent: false`):**
             Blinded to author commit messages and track rationale; uses a
             distinct model family when supported by the harness (falling back to
-            the primary model otherwise) and
-            `references/deep_review_checklists.md` §B to audit per-hunk surgical
-            necessity, companion-change rollout skew, claims-vs-code
-            contradictions, config consistency, modularity/readability
-            (`product-guidelines.md`, `code_styleguides/*.md`), `INTRODUCED` vs.
-            `PRE-EXISTING` attribution, and test anti-patterns (Mock Echo,
-            Happy-Path Only, Mirror Tests).
+            the primary model otherwise). Performs a **blank-sheet cold read of
+            the raw diff FIRST** without checklist anchoring, then applies every
+            section of `references/deep_review_checklists.md` §B and harvested
+            analyzer leads. Both Arm B and Arm C must attach a **source-verified
+            replacement code or unit-test snippet** to every candidate finding.
         4.  **Armature CDD Context Verifier (`spec_and_adr_verifier`,
             `include_intent: true`):** Receives the VCS diff plus `spec.md`,
             `plan.md`, `adr/*.md`, `terms.md`, `manual_testing.md`, and active
             `legacy_fences`.
         5.  On `>= 1` candidate findings from Arms A–C (on `>= 30` LoC diffs),
-            run **Round 2 Peer Cross-Grading & Adversarial Falsification** (Arm
-            B and Arm C cross-examine peer findings against files on disk,
-            marking each `KEEP` or `FALSIFIED` with 1-line proofs and
-            scorecards) and **Round 3 Borda Synthesis & Mechanical Citation
-            Gate** before deduplication.
+            run **Round 2 Peer Cross-Grading** (counter-evidence-only drop rule
+            per `references/review_loop_adapter.md` §3) and **Round 3 Borda
+            Synthesis & Mechanical Citation Gate** before deduplication.
     -   **Tier 3 — Single-Agent Sequential Multi-Perspective Pass:** On
         single-threaded harnesses (or small diffs where subagent fan-out is
         unavailable), evaluate the blinded §A/§B checklists,
