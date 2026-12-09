@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit and integration tests for `instructional_reel.py` (ADR 0020)."""
 
+import base64
 import functools
 import http.server
 import json
@@ -454,8 +455,7 @@ class ReelIntegrationTest(unittest.TestCase):
     self.assertTrue(current)
     for e in current:
       self.assertIsNone(e.get("badge"))
-      self.assertNotIn("BEFORE", e["chip"])
-      self.assertNotIn("AFTER", e["chip"])
+      self.assertNotIn("chip", e)
     before = [e for e in log if e.get("segment") == "s2_before"]
     after = [e for e in log if e.get("segment") == "s2_after"]
     self.assertTrue(all(e["badge"] == "before" for e in before))
@@ -574,34 +574,19 @@ class ReelIntegrationTest(unittest.TestCase):
       unanchored = rec.show_coach(None, "All checks passed.", None, 1, 1, None)
       self.assertEqual(unanchored["side"], "center")
       self.assertFalse(unanchored["tailed"])
-      rec.set_chip("Scenario 1 of 1", "before")
       rec.eval_js("window.__armRec.ff('Fast-forward ×9', '12s')")
       chip_styles = rec.eval_js(
           "(() => { const c = document.getElementById('armature-rec-chip');"
           " const f = document.getElementById('armature-rec-ff-chip');"
-          " const cs = getComputedStyle(c);"
           " const fs = getComputedStyle(f);"
-          " const dot = c.firstElementChild;"
-          " return {cBg: cs.backgroundColor, cColor: cs.color,"
+          " return {scenarioChipExists: c !== null,"
           " fBg: fs.backgroundColor, fColor: fs.color,"
-          " fClockColor: getComputedStyle(f.lastElementChild).color,"
-          " dotBorder: dot ? getComputedStyle(dot).borderTopColor : null}; })()"
+          " fClockColor: getComputedStyle(f.lastElementChild).color}; })()"
       )
-      self.assertEqual(chip_styles["cBg"], "rgb(253, 214, 99)")
-      self.assertEqual(chip_styles["cColor"], "rgb(24, 18, 0)")
+      self.assertFalse(chip_styles["scenarioChipExists"])
       self.assertEqual(chip_styles["fBg"], "rgb(253, 214, 99)")
       self.assertEqual(chip_styles["fColor"], "rgb(24, 18, 0)")
       self.assertEqual(chip_styles["fClockColor"], "rgb(51, 39, 0)")
-      self.assertEqual(chip_styles["dotBorder"], "rgb(24, 18, 0)")
-      rec.set_chip("Scenario 1 of 1 \u00b7 AFTER", "after")
-      after_dot = rec.eval_js(
-          "(() => { const d ="
-          " document.getElementById('armature-rec-chip').firstElementChild;"
-          " const s = getComputedStyle(d);"
-          " return {bg: s.backgroundColor, border: s.borderTopColor}; })()"
-      )
-      self.assertEqual(after_dot["bg"], "rgb(129, 201, 149)")
-      self.assertEqual(after_dot["border"], "rgb(24, 18, 0)")
     finally:
       rec.close()
 
@@ -833,6 +818,145 @@ class ReelIntegrationTest(unittest.TestCase):
       self.assertEqual(state["popover"], "manual")
       self.assertTrue(state["open"], state)
       self.assertTrue(state["modalOpen"], state)
+    finally:
+      rec.close()
+
+  def test_overlay_stays_sharp_above_cdk_popover_backdrop(self):
+    """Overlay root promotes above later [popover='manual'] blurred scrims."""
+    rec = reel.ReelRecorder(
+        name="popover_scrim_top_layer",
+        out_dir=os.path.join(self.tmp, "popover_scrim_top_layer"),
+        width=1280,
+        height=720,
+    )
+    try:
+      rec.begin_segment("popover")
+      rec.open_fresh_tab()
+      rec.navigate(self.cur)
+      rec.ensure_overlay()
+
+      def _decode_rgb(png_bytes: bytes, x: int, y: int) -> tuple[int, int, int]:
+        raw = subprocess.check_output(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "image2pipe",
+                "-vcodec",
+                "png",
+                "-i",
+                "pipe:0",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            ],
+            input=png_bytes,
+        )
+        idx = (y * 1280 + x) * 3
+        return raw[idx], raw[idx + 1], raw[idx + 2]
+
+      def _el_sample_pt(
+          el_id: str, dx_from_right: int, dy_from_bottom: int | None
+      ) -> dict[str, int]:
+        return rec.eval_js(
+            "(() => { const el ="
+            f" document.getElementById({json.dumps(el_id)}); const r ="
+            " el.getBoundingClientRect(); return {x: Math.round(r.right -"
+            f" {dx_from_right}),"
+            + (
+                f" y: Math.round(r.bottom - {dy_from_bottom})}}; }})()"
+                if dy_from_bottom is not None
+                else " y: Math.round(r.top + r.height / 2)}; })()"
+            )
+        )
+
+      def _sample_coach_bg() -> tuple[int, int, int]:
+        rect = _el_sample_pt("armature-rec-coach", 14, 12)
+        shot = rec.call("Page.captureScreenshot", {"format": "png"})
+        return _decode_rgb(
+            base64.b64decode(str(shot["data"])), rect["x"], rect["y"]
+        )
+
+      # Click a button that synchronously opens a [popover='manual'] blurred
+      # scrim while the fast-forward chip + beat are displayed, and assert the
+      # post-click frame before cursor(false) or show_coach() is already sharp.
+      rec.ensure_overlay()
+      rec.eval_js("window.__armRec.ff('Fast-forward ×9', '12s')")
+      rec.eval_js(
+          "(() => { const p = document.createElement('div');"
+          " p.id = 'cdk-scrim';"
+          " p.setAttribute('popover', 'manual');"
+          " p.style.cssText = 'position:fixed;inset:0;width:100vw;"
+          "height:100vh;margin:0;padding:0;border:0;"
+          "background:rgba(0,0,0,0.82);backdrop-filter:blur(12px);';"
+          " document.body.appendChild(p);"
+          " const b = document.createElement('button');"
+          " b.id = 'open-popover-btn'; b.textContent = 'Open';"
+          " b.style.cssText = 'position:fixed;left:40px;top:40px;width:90px;"
+          "height:32px;';"
+          " b.addEventListener('click', () => p.showPopover());"
+          " document.body.appendChild(b); })()"
+      )
+      chip_pt = _el_sample_pt("armature-rec-ff-chip", 5, None)
+      rec.click(
+          "#open-popover-btn",
+          None,
+          1,
+          1,
+          None,
+          observe=False,
+          beat="Opens modal scrim",
+      )
+      post_click_frame = os.path.join(
+          rec.frame_dir, f"frame_{rec.frame_idx - 2:04d}.png"
+      )
+      with open(post_click_frame, "rb") as f:
+        r, g, _b = _decode_rgb(f.read(), chip_pt["x"], chip_pt["y"])
+      self.assertGreater(
+          r, 220, f"Post-click chip darkened behind scrim: {(r, g, _b)}"
+      )
+      self.assertGreater(
+          g, 180, f"Post-click chip darkened behind scrim: {(r, g, _b)}"
+      )
+
+      # Show coach and reopen the same popover without calling show_coach again.
+      rec.show_coach(
+          None, "Coach stays sharp above CDK popover.", None, 1, 1, None
+      )
+      rec.eval_js(
+          "(() => { const p = document.getElementById('cdk-scrim');"
+          " p.hidePopover(); p.showPopover(); })()"
+      )
+      r2, g2, b2 = _sample_coach_bg()
+      self.assertGreater(
+          r2, 220, f"Coach darkened after reopen: {(r2, g2, b2)}"
+      )
+      self.assertGreater(
+          g2, 180, f"Coach darkened after reopen: {(r2, g2, b2)}"
+      )
+
+      # Shadow DOM <dialog>.showModal() (e.g. md-dialog) promotes coach too.
+      rec.eval_js(
+          "(() => {"
+          " const host = document.createElement('div');"
+          " document.body.appendChild(host);"
+          " const sr = host.attachShadow({mode: 'open'});"
+          " const d = document.createElement('dialog');"
+          " d.style.cssText = 'position:fixed;inset:0;width:100vw;"
+          "height:100vh;max-width:none;max-height:none;margin:0;"
+          "background:rgba(0,0,0,0.88);border:0;';"
+          " sr.appendChild(d); d.showModal(); })()"
+      )
+      r3, g3, b3 = _sample_coach_bg()
+      self.assertGreater(
+          r3, 220, f"Coach darkened behind Shadow DOM dialog: {(r3, g3, b3)}"
+      )
+      self.assertGreater(
+          g3, 180, f"Coach darkened behind Shadow DOM dialog: {(r3, g3, b3)}"
+      )
     finally:
       rec.close()
 

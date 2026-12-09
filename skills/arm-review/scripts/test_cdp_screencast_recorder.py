@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Unit and integration tests for `cdp_screencast_recorder.py` (ADR 0019)."""
 
+import base64
 import http.server
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -231,6 +233,151 @@ class CDPScreencastRecorderTest(unittest.TestCase):
             git_host_mode="github",
         )
         self.assertEqual(empty_pub["local_paths"], [])
+    finally:
+      server.shutdown()
+      server.server_close()
+
+  def test_overlay_stays_above_cdk_style_popover_backdrop(self):
+    """Verifies OVERLAY_INIT_JS stays sharp above a [popover='manual'] scrim."""
+    server = http.server.HTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_port
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+      with tempfile.TemporaryDirectory() as tmp_dir:
+        rec = CDPRecorder(
+            name="popover_top_layer",
+            out_dir=tmp_dir,
+            width=1280,
+            height=720,
+            fps=10,
+            min_hold_sec=0.1,
+        )
+        try:
+          rec.navigate(f"http://127.0.0.1:{port}/index.html", wait_sec=0.2)
+
+          def _decode_rgb(
+              png_bytes: bytes, x: int, y: int
+          ) -> tuple[int, int, int]:
+            raw = subprocess.check_output(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "image2pipe",
+                    "-vcodec",
+                    "png",
+                    "-i",
+                    "pipe:0",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "pipe:1",
+                ],
+                input=png_bytes,
+            )
+            idx = (y * 1280 + x) * 3
+            return raw[idx], raw[idx + 1], raw[idx + 2]
+
+          def _hud_sample_pt() -> dict[str, int]:
+            return rec.eval_js(
+                "(() => { const h ="
+                " document.getElementById('cdp-demo-caption-hud'); const r ="
+                " h.getBoundingClientRect(); return {x: Math.round(r.left +"
+                " r.width - 14), y: Math.round(r.top + r.height - 10)}; })()"
+            )
+
+          def _sample_hud_bg() -> tuple[int, int, int]:
+            rect = _hud_sample_pt()
+            shot = rec.call("Page.captureScreenshot", {"format": "png"})
+            return _decode_rgb(
+                base64.b64decode(str(shot["data"])), rect["x"], rect["y"]
+            )
+
+          # Show HUD BEFORE a click opens a [popover="manual"] scrim, and check
+          # the frame captured immediately after click() (before setCursor).
+          rec.set_caption("TOP", "Caption before click", "Pre-popover.")
+          rec.eval_js(
+              "(() => {"
+              " const p = document.createElement('div');"
+              " p.id = 'cdk-scrim';"
+              " p.setAttribute('popover', 'manual');"
+              " p.style.cssText = 'position:fixed;inset:0;width:100vw;"
+              "height:100vh;margin:0;padding:0;border:0;"
+              "background:rgba(255,0,200,0.85);backdrop-filter:blur(12px);';"
+              " document.body.appendChild(p);"
+              " const b = document.createElement('button');"
+              " b.id = 'open-scrim-btn'; b.textContent = 'Open';"
+              " b.addEventListener('click', () => p.showPopover());"
+              " document.body.appendChild(b); })()"
+          )
+          rec.click_selector("#open-scrim-btn", steps=1)
+          hud_pt = _hud_sample_pt()
+          post_click_frame = os.path.join(
+              rec.frame_dir, f"frame_{rec.frame_idx - 4:04d}.png"
+          )
+          with open(post_click_frame, "rb") as f:
+            r, g, b = _decode_rgb(f.read(), hud_pt["x"], hud_pt["y"])
+          self.assertLess(
+              r, 60, f"Post-click frame obscured by scrim: {(r, g, b)}"
+          )
+          self.assertLess(
+              b, 80, f"Post-click frame obscured by scrim: {(r, g, b)}"
+          )
+
+          # Clean screenshot hides HUD (shows magenta scrim), then restores HUD
+          # back on top of the open popover without another set_caption() call.
+          clean_path = os.path.join(tmp_dir, "clean_over_popover.png")
+          rec.save_clean_screenshot(clean_path)
+          with open(clean_path, "rb") as f:
+            cr, cg, cb = _decode_rgb(f.read(), hud_pt["x"], hud_pt["y"])
+          self.assertGreater(
+              cr, 180, f"Clean shot should expose scrim, got: {(cr, cg, cb)}"
+          )
+          r_restored, _, b_restored = _sample_hud_bg()
+          self.assertLess(
+              r_restored,
+              60,
+              f"Restored HUD stuck behind scrim: {(r_restored, b_restored)}",
+          )
+          self.assertLess(
+              b_restored,
+              80,
+              f"Restored HUD stuck behind scrim: {(r_restored, b_restored)}",
+          )
+
+          # Re-open the same popover element without calling set_caption again.
+          rec.eval_js(
+              "(() => { const p = document.getElementById('cdk-scrim');"
+              " p.hidePopover(); p.showPopover(); })()"
+          )
+          r2, _, b2 = _sample_hud_bg()
+          self.assertLess(r2, 60, f"Expected dark HUD after reopen: {(r2, b2)}")
+          self.assertLess(b2, 80, f"Expected dark HUD after reopen: {(r2, b2)}")
+
+          # Shadow DOM <dialog>.showModal() (e.g. md-dialog) also promotes HUD.
+          rec.eval_js(
+              "(() => {"
+              " const host = document.createElement('div');"
+              " document.body.appendChild(host);"
+              " const sr = host.attachShadow({mode: 'open'});"
+              " const d = document.createElement('dialog');"
+              " d.style.cssText = 'position:fixed;inset:0;width:100vw;"
+              "height:100vh;max-width:none;max-height:none;margin:0;"
+              "background:rgba(255,0,200,0.9);border:0;';"
+              " sr.appendChild(d); d.showModal(); })()"
+          )
+          r3, _, b3 = _sample_hud_bg()
+          self.assertLess(
+              r3, 60, f"Expected dark HUD above Shadow DOM dialog: {(r3, b3)}"
+          )
+          self.assertLess(
+              b3, 80, f"Expected dark HUD above Shadow DOM dialog: {(r3, b3)}"
+          )
+        finally:
+          rec.close()
     finally:
       server.shutdown()
       server.server_close()
