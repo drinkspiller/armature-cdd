@@ -159,27 +159,11 @@ review.
 
 ## Verification Matrix
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+<!-- mdformat off(prevent table wrapping) -->
+| Act | Trigger | Target Mechanism | Verification Assertion |
+| :--- | :--- | :--- | :--- |
+| **I** | `/arm-new-track` on legacy repo | `armature_protocol.md §6` | Preflight trap pauses track, sweeps docs, writes ADR-0001 |
+| **II** | Non-standard design choice | `new-track §7` | 3-part gate writes ADR-0002; captures domain noun in `terms.md` |
+| **III** | `plan.md` generation | `new-track §13` | ADR `Confirmation` checkbox injected as Phase task |
+| **IV** | Code contradicts ADR | `arm-review §2.4` | Review catches spatial drift; forces code fix or ADR amendment |
+<!-- mdformat on -->

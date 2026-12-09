@@ -33,27 +33,25 @@ Falsification**, and **Borda Synthesis** used by `/arm-review`
         `tech-stack.md` / `workflow.md` (alongside any optional host review
         adapter when present).
     -   **Arm B (Adversarial & State-Machine Critic — Blinded,
-        `include_intent: false`):** Spawn a read-only critic loaded with
-        `references/deep_review_checklists.md` §A to trace callers, validators,
-        sibling repositories, and cited companion changes for state-machine
-        races, optimistic UI loss, storage/fake parity drift, lease ordering,
-        silent error swallowing, validator mismatches, security scoping, and
-        build/config traps.
+        `include_intent: false`):** Spawn a read-only critic applying every
+        section of `references/deep_review_checklists.md` §A plus any harvested
+        static-analysis, mutation, or coverage leads, tracing callers,
+        validators, sibling repositories, and cited companion changes.
     -   **Arm C (Cross-Family Architecture, Necessity & Test Critic — Blinded,
         `include_intent: false`):** Spawn a cross-family read-only critic
         (routed to a distinct model family when supported by the harness,
-        falling back to the primary model otherwise) loaded with
-        `references/deep_review_checklists.md` §B to audit per-hunk surgical
-        necessity, companion-change rollout skew, claims-vs-code/docs
-        contradictions, config consistency, language idioms, and test
-        anti-patterns (Mock Echo, Happy-Path Only, Mirror Tests).
+        falling back to the primary model otherwise). Instruct Arm C to perform
+        a **blank-sheet cold read of the raw diff FIRST** without checklist
+        anchoring, and *then* apply every section of
+        `references/deep_review_checklists.md` §B and harvested analyzer leads.
     -   **Parallel CDD Context Verifier (`spec_and_adr_verifier`,
         `include_intent: true`):** Audits `spec.md`, `plan.md`, `adr/*.md`,
         `terms.md`, `manual_testing.md`, and active `legacy_fences`.
     -   **Required Candidate Contract (Arms B & C):** Every finding must carry
         `file_path`, 1-based `line_number`, `severity`, verbatim code quote on
         disk, diff attribution (`INTRODUCED` vs. `PRE-EXISTING` at base),
-        concrete failure scenario, and minimal fix.
+        concrete failure scenario, and a **source-verified replacement code or
+        unit-test snippet**.
 -   **Tier 3 (Single-Thread Sequential Pass):** Execute deterministic linters,
     the blinded §A/§B checklist audits, and `spec_and_adr_verifier` sequentially
     in-thread when subagents are unavailable.
@@ -62,15 +60,18 @@ Falsification**, and **Borda Synthesis** used by `/arm-review`
 
 -   **`0`-Finding Fast-Path:** If all arms return `0` findings in Round 1, skip
     Rounds 2–3 and exit the pass cleanly.
--   **Round 2 — Adversarial Falsification (Peer Cross-Grading):** Bundle
+-   **Round 2 — Counter-Evidence Cross-Grading (Peer Cross-Grading):** Bundle
     candidate findings from all arms (`Response A`, `Response B`, `Response C`)
     and send them in parallel to Arm B and Arm C (telling each which response is
     its own, using subagent follow-up messaging when supported or a fresh
     cross-grading pass otherwise). Each peer cross-examines the *other* arms
-    against files on disk, marking each finding `KEEP` or `FALSIFIED` with a
-    1-line proof (rejecting false positives, misattributed `PRE-EXISTING`
-    baseline code, speculative nits, or ADR conflicts), and returns a scorecard
-    (`A-F`, `1-100`, peer rank excluding self-votes).
+    against files on disk, applying the **counter-evidence-only drop rule**:
+    mark a finding `FALSIFIED` **only** with a `file:line` and verbatim quote
+    proving the path is unreachable, already handled, pre-existing unchanged base
+    code, out-of-diff, or mandated by an ADR/spec (never drop valid
+    test-falsifiability, mutation-testing, i18n, or ARIA catches as
+    minor/style). Mark all other verified findings `KEEP` with a 1-line proof,
+    and return a scorecard (`A-F`, `1-100`, peer rank excluding self-votes).
 -   **Round 3 — Borda Synthesis & Mechanical Citation Gate:** Compute mean peer
     Borda points (normalized by peer ballot count), merge all peer-verified
     `KEEP` findings across all arms (never dropping a unique verified `KEEP`
@@ -103,8 +104,14 @@ Falsification**, and **Borda Synthesis** used by `/arm-review`
     after each repair pass; if tests fail or a file/line oscillates across
     passes, revert the offending hunk and mark
     `status: reverted_test_regression`.
-4.  **Final-Pass Application Guarantee:** Always apply valid fixes found on the
-    final pass and re-run affected unit tests before sealing `review.md`. On
-    localized follow-up passes (`< 30` newly changed LoC), re-verify with Arm A
-    plus one focused verifier pass on the edited hunks rather than re-running a
-    full 3-round tournament.
+4.  **Final-Pass Application, Post-Fix Delta Check & Doc Hygiene:** Always apply
+    valid fixes found on the final pass, re-run affected unit tests, run the
+    repository's configured Markdown formatter on every modified `.md` file
+    (including `armature/*.md`), and verify `armature/tracks.md`,
+    `metadata.json`, and `armature/active_context.md` statuses agree before
+    sealing `review.md`. On localized follow-up passes (`< 30` newly changed
+    LoC), re-verify with Arm A plus one focused verifier pass running a
+    **Post-Fix Delta Self-Check** on the edited hunks (checking upstream caller
+    i18n dataflow, sync-throw guard cleanup, destroyed-component callbacks, and
+    real entry-point test falsifiability) rather than re-running a full 3-round
+    tournament.

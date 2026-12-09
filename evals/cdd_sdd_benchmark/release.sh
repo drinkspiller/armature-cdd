@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Runs the CDD/SDD benchmark v2/v3 release or CI smoke pipeline.
+# Usage: ./release.sh <run_id> [--smoke]
+#   --smoke : runs unit tests, leakage audit, 90-cell smoke rollouts, verify,
+#             and smoke-gate report staging under results/<run_id>.
+#   default : runs the full 6-stage --publish pipeline (tests/leakage, 3-seed
+#             rollouts, retry/verify, cross-family judge, reports, calibration).
 set -euo pipefail
 cd "$(dirname "$0")"
 RUN_ID="${1:?usage: ./release.sh <run_id> [--smoke]}"

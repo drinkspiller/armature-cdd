@@ -485,13 +485,40 @@ deliverables, synchronizing documentation, and managing track cleanup.
         -   On all behavioral, stateful, backend, API, or multi-file code
             tracks, run up to **`MAX_ITERATIONS = 2`** passes of the **3-Tier
             Runtime-Polymorphic Review-and-Repair Adapter**
-            (`armature_protocol.md` §5): Tier 1 Host Adapter +
-            `spec_and_adr_verifier` (`include_intent: true`), Tier 2 Multi-Agent
-            Panel (`spec_and_adr_verifier` with `include_intent: true`;
-            `code_taste_style_verifier` and `correctness_security_verifier` with
-            `include_intent: false` blinded to author rationale;
-            `deterministic_linter_runner`; plus `ui_craft_verifier` whenever UI
-            components/styles are modified), or Tier 3 Sequential Pass.
+            (`skills/arm-review/references/review_loop_adapter.md`,
+            `skills/arm-review/references/deep_review_checklists.md` §A/§B, &
+            `armature_protocol.md` §4):
+            -   **Tier 1 (Optional Host Review Adapter — When Active):** Run Arm
+                A (host adapter) + blinded Arm B
+                (`correctness_security_verifier`, `include_intent: false`, §A) +
+                blinded cross-family Arm C (`code_taste_style_verifier`,
+                `include_intent: false`, distinct model family when supported,
+                running a blank-sheet cold read first and falling back to the
+                primary model only if unavailable, §B) + `spec_and_adr_verifier`
+                (`include_intent: true`, plus `ui_craft_verifier` for UI).
+                **No Silent Downgrade (`>= 30` LoC):** never collapse Tier 1
+                into 2 same-family reviewers; run the full 3-arm cross-family
+                tournament and Round 2 counter-evidence cross-grading. On
+                `< 30` LoC fast-path tracks, still run Arm A alongside the
+                direct checklist and `spec_and_adr_verifier` audit.
+            -   **Tier 2 (Multi-Agent Panel):** Run blinded Arm B
+                (`correctness_security_verifier`, `include_intent: false`),
+                blinded Arm C (`code_taste_style_verifier`,
+                `include_intent: false`, cross-family when available, cold read
+                first), `spec_and_adr_verifier` (`include_intent: true`, plus
+                `ui_craft_verifier` for UI), and `deterministic_linter_runner`,
+                with Round 2 counter-evidence cross-grading on `>= 30` LoC
+                diffs.
+            -   **Tier 3 (Sequential Fallback):** When subagent fan-out is
+                unavailable, run the blinded §A/§B checklists,
+                `spec_and_adr_verifier`, and deterministic linters sequentially.
+            -   **Post-Fix Delta & Markdown Hygiene:** Follow
+                `skills/arm-review/references/review_loop_adapter.md` §5.4 (run
+                the Post-Fix Delta Self-Check on localized follow-up edits, run
+                the repository's configured Markdown formatter on every modified
+                `.md` file including `armature/*.md`, and confirm `tracks.md`,
+                `metadata.json`, and `active_context.md` status agreement in
+                Step 4).
         -   Apply repairs in `P0 -> P1 -> P2 -> P3` order while enforcing all
             **Four Repair Safety Circuit Breakers**: CB1
             `blocked_by_legacy_fence`, CB2 `deferred_spec_conflict`, CB3

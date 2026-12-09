@@ -28,7 +28,7 @@ running a full multi-seed comparative benchmark:
       --registry evals/cdd_sdd_benchmark/frameworks/registry_dev.json \
       --only armature_oss_dev
 
-    # Verify 192 unit tests and zero 1-gram / 3-gram / 4-gram scenario leakage
+    # Verify 200 unit tests and zero 1-gram / 3-gram / 4-gram scenario leakage
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s evals/cdd_sdd_benchmark/tests
     CDD_BENCH_ARMATURE_OSS_ROOT="$PWD" python3 evals/cdd_sdd_benchmark/leakage_audit.py \
       --registry evals/cdd_sdd_benchmark/frameworks/registry_dev.json
@@ -101,7 +101,7 @@ documentation in lockstep:
 
 The benchmark (`evals/cdd_sdd_benchmark/`) replaces the legacy text-only v1
 runner (`evals/cdd_sdd_benchmark/legacy_v1/`) with a hermetic, tool-using
-evaluation harness backed by 192 unit tests (`evals/cdd_sdd_benchmark/tests/`):
+evaluation harness backed by 200 unit tests (`evals/cdd_sdd_benchmark/tests/`):
 
 ### 1. Vendored Verbatim Upstream Packs & Leakage Gate
 
@@ -199,7 +199,7 @@ evals/
 │   ├── calibration/                    # 100-item blinded calibration sampler, auto-labeler & kappa
 │   ├── results/v3-full-20261107/       # Canonical v0.35.0 public reports, stats, and leakage JSON
 │   ├── results/v2-full-20261104/       # Historical v0.34.4 public baseline artifacts
-│   ├── tests/                          # 192 stdlib unit tests covering all invariants
+│   ├── tests/                          # 200 stdlib unit tests covering all invariants
 │   └── legacy_v1/                      # Archived v1 text-only runner & historical snapshots
 └── skillopt/                           # Track 2: Prompt optimization & validation loop
     ├── README.md                       # Optimizer usage and validation gates

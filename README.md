@@ -134,9 +134,18 @@ When implementation finishes, run:
 /arm-review
 ```
 
-Armature walks you step-by-step through guided manual verification scenarios so
-you can interactively confirm that everything works as expected. With
-`--record` (or on UI tracks), `/arm-review --record` also captures an
+Armature applies an adaptive sizing gate (`< 30` LoC, docs-only, or `--fast`
+runs a direct audit against `deep_review_checklists.md`; larger code diffs run a
+3-arm cross-family review-and-repair tournament with peer cross-grading,
+counter-evidence falsification, and Borda synthesis across Arm A linter/adapter
+baseline, blinded Arm B adversarial/state-machine critic
+(`include_intent: false`), blinded cross-family Arm C
+architecture/necessity/test critic (`include_intent: false`), and
+`spec_and_adr_verifier` (`include_intent: true`)), verifies fixes against tests
+with 4 repair safety circuit breakers (or skips auto-repair with
+`--report-only`), and walks you step-by-step through guided manual verification
+scenarios so you can interactively confirm that everything works as expected.
+With `--record` (or on UI tracks), `/arm-review --record` also captures an
 instructional walkthrough reel with Warm Amber callout cards, compact beat hints,
 and optional before/after comparison:
 
@@ -611,7 +620,9 @@ assets, and packaging manifests:
 :                             :             :               : structure,       :
 :                             :             :               : transparent      :
 :                             :             :               : dual-discovery   :
-:                             :             :               : (§7),            :
+:                             :             :               : (§0, §5),        :
+:                             :             :               : Two-Tier drift   :
+:                             :             :               : auto-update      :
 :                             :             :               : guardrails,      :
 :                             :             :               : interaction      :
 :                             :             :               : standards        :
@@ -680,7 +691,10 @@ bash install.sh --uninstall
 :                     : deleting files                           :
 | `--experimental`    | Include experimental Beta skills         |
 :                     : (`/arm-bash`, `/arm-new-bug-bash`,       :
-:                     : `/arm-bug-bash-triage`)                  :
+:                     : `/arm-bug-bash-triage`; also accepts     :
+:                     : `--with-experimental`, or                :
+:                     : `--no-experimental` /                    :
+:                     : `--without-experimental` to disable)     :
 | `--no-experimental` | Explicitly exclude or prune experimental |
 :                     : Beta skills                              :
 | `--force`           | Overwrite existing files without         |
@@ -727,4 +741,4 @@ Armature preserves **transparent dual-discovery**:
 
 ## Version
 
-Current: **v0.44.0** — See [CHANGELOG.md](CHANGELOG.md) for release notes.
+Current: **v0.44.1** — See [CHANGELOG.md](CHANGELOG.md) for release notes.

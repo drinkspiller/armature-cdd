@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.44.1] - 2026-12-09
+
+### Changed
+
+-   **Universal web/test deep checklists, unanchored cold-read &
+    counter-evidence Round 2 (`skills/arm-review/SKILL.md`,
+    `skills/arm-review/references/review_loop_adapter.md`,
+    `skills/arm-review/references/deep_review_checklists.md`,
+    `skills/arm-implement/SKILL.md`)**: Expanded Arm B/C deep checklists with
+    exception-wedged state guards & sequence tokens, singleton-to-component
+    closure retention, ARIA live-region semantics, conditional-sibling CSS
+    coupling, end-to-end caller i18n dataflow & logical RTL CSS, and test
+    falsifiability (mutation/coverage leads, vacuous optional chaining,
+    bypassed entry points, unstubbed browser globals); instructed Arm C to run a
+    blank-sheet cold read before checklists and attach source-verified code or
+    unit-test fix snippets; tightened Round 2 to a counter-evidence-only drop
+    rule; added post-fix delta self-checks, Markdown formatter enforcement across
+    `armature/*.md`, and a strict no-silent-downgrade guard on `/arm-implement`
+    Step 3.6 so `>= 30` LoC behavioral tracks always run the full 3-arm
+    cross-family tournament.
+-   **Documentation & Benchmark Spec Sync (`README.md`,
+    `docs/adr_lifecycle_example_scenario_walkthrough.md`, `evals/README.md`,
+    `evals/cdd_sdd_benchmark/{DESIGN.md,METHODOLOGY.md,release.sh}`,
+    `evals/skillopt/README.md`)**: Updated `README.md` with the `/arm-review`
+    adaptive sizing gate and 3-arm tournament summary, aligned
+    `armature_protocol.md` section pointers (`§0, §5`) and `--experimental` flag
+    aliases, documented all 9 SkillOpt evaluation runners and `release.sh`
+    stages, restored the ADR walkthrough verification matrix, and synced
+    `METHODOLOGY.md` / `DESIGN.md` with two-level cluster bootstrap statistics,
+    `latency_s`, 6 sandbox tools, `REAL_COMMANDS`, `_wrap_up`, all 13 `CHECKS`
+    handlers, and updated pinned upstream pack SHAs.
+
 ## [0.44.0] - 2026-12-01
 
 ### Added

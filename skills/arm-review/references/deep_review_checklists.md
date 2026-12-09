@@ -8,12 +8,20 @@ changes.
 
 ## A. Adversarial State-Machine, Concurrency & Security Checks (Arm B)
 
-### 1. End-to-End State Machines & UI Concurrency
+### 1. End-to-End State Machines, Lifecycles & UI Concurrency
 
 -   **Double-Click & Concurrent In-Flight Races:** When a handler skips setting
     a busy/submitting flag, verify whether the trigger control stays enabled
     during an in-flight RPC, allowing duplicate optimistic UI updates or
     concurrent RPCs that fail with precondition errors.
+-   **Exception-Wedged State Guards & Sequence Tokens:** Whenever a handler sets
+    an in-flight/navigation guard before invoking a callback or router/RPC call
+    and clears it in `.finally()`, verify (a) a synchronous throw cannot leave
+    the guard stuck forever, and (b) overlapping calls for the same entity key
+    the guard to a monotonic sequence token instead of a boolean or entity ID.
+-   **Singleton-to-Component Closure Retention:** Whenever a component passes a
+    callback or listener into a long-lived/root singleton service, verify
+    destruction guards (`isDestroyed` / `DestroyRef`) and cleanup on unmount.
 -   **Optimistic UI Partial-Payload Loss:** When client state is optimistically
     overwritten with a partial edit payload (relying on server merge to preserve
     sibling fields), verify existing fields are not blanked out while refresh is
@@ -33,6 +41,14 @@ changes.
 -   **Dual-Purpose Flag Reuse Across Phases:** When one boolean/field gates two
     behaviors, verify whether a subsequent action in the same turn or lifecycle
     phase should clear or split the flag.
+-   **ARIA & Accessibility Semantics:** Flag live regions (`role="status"`,
+    `role="alert"`, `aria-live`) placed on container cards holding static prose
+    (`role="status"` implies `aria-atomic="true"`, re-reading the entire card on
+    every update), plus missing keyboard handlers or focus traps.
+-   **Conditional-Sibling CSS Layout Coupling:** Whenever a template
+    conditionally hides a child (`@if` / `*ngIf` / conditional render), check
+    the parent flex/grid container for negative margins, `:first-child` offsets,
+    or padding calibrated to the hidden sibling.
 
 ### 2. Server / Client / Repository Parity & Error Semantics
 
@@ -108,12 +124,28 @@ changes.
     adjacent comments, flag docstrings, module overviews, ADRs, or test
     checklists.
 
-### 3. Test Adequacy & Anti-Pattern Detection
+### 3. End-to-End i18n, Test Falsifiability & Anti-Pattern Detection
 
+-   **End-to-End i18n Dataflow & Logical RTL CSS:** Whenever user-facing copy is
+    localized (`$localize`, `t(...)`, `{msg}`), trace **upstream to all
+    callers** to verify no caller feeds raw English strings or pre-defaulted
+    English fallbacks into a localized template (creating dead fallbacks or
+    mixed-language strings). Prefer logical CSS (`start`/`end`,
+    `margin-inline-*`) over physical `left`/`right` in localized UI.
 -   **Branch & Error-Path Coverage:** Confirm new branches, boundary conditions,
     and error paths (RPC failure, timeout, invalid input, anonymous caller) have
     dedicated tests.
+-   **Mutation Resistance & Test Falsifiability:** Ask *"If the new production
+    line were deleted or a stub flipped, would a test fail?"* Treat static
+    mutation-testing or coverage findings on modified lines as primary leads.
 -   **Anti-Patterns to Flag:**
+    -   **Vacuous Optional-Chaining Assertions:** Calling `cb?.(...)` in tests
+        without asserting `cb` is defined.
+    -   **Bypassed Entry Point:** Setting internal signals/fields directly in a
+        test instead of calling the modified production entry point.
+    -   **Unstubbed Global / Browser Coupling:** Relying on real test-runner
+        globals (`document.visibilityState`, `Date`, `window`) rather than the
+        stubbed seam.
     -   **Mock Echo:** Asserting mocks were invoked without asserting resulting
         state, return values, or side effects.
     -   **Happy-Path Only:** Missing tests for failures, retries, and invalid
