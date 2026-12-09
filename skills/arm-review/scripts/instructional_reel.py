@@ -142,7 +142,6 @@ DESIGN_TOKENS: dict[str, dict[str, object]] = {
         "chip.height": 38,
         "chip.pad_x": 16,
         "chip.gap": 10,
-        "chip.dot": 10,
         "cursor.size": 34,
         "cursor.hotspot": 0.55,
         "recap.pad": [72, 96, 64, 96],
@@ -692,10 +691,6 @@ _OVERLAY_JS_TEMPLATE = r"""
 
   const root = document.createElement('div');
   root.id = 'armature-rec-root';
-  const supportsPopover = typeof root.showPopover === 'function';
-  if (supportsPopover) {
-    root.setAttribute('popover', 'manual');
-  }
   root.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;' +
       'max-width:none;max-height:none;margin:0;padding:0;border:0;' +
       'background:transparent;overflow:visible;pointer-events:none;' +
@@ -755,7 +750,6 @@ _OVERLAY_JS_TEMPLATE = r"""
     chips.appendChild(c);
     return c;
   };
-  const chip = mkChip('armature-rec-chip');
   const ffChip = mkChip('armature-rec-ff-chip');
   root.appendChild(chips);
 
@@ -779,10 +773,12 @@ _OVERLAY_JS_TEMPLATE = r"""
   const coachTail = mkTail(C['coach.bg']);
   coach.appendChild(coachTail);
   coach.appendChild(coachBody);
+  coach.addEventListener('animationend', () => { coach.style.animation = 'none'; });
   root.appendChild(coach);
 
   const beat = document.createElement('div');
   beat.id = 'armature-rec-beat';
+  beat.addEventListener('animationend', () => { beat.style.animation = 'none'; });
   const bpad = L['beat.pad'];
   beat.style.cssText = 'position:fixed;display:none;box-sizing:border-box;' +
       'width:max-content;max-width:' + px(L['beat.max_width']) + ';padding:' +
@@ -815,26 +811,9 @@ _OVERLAY_JS_TEMPLATE = r"""
 
   (document.body || document.documentElement).appendChild(root);
 
-  let lastModalEl = null;
-  const promoteTopLayer = () => {
-    if (!supportsPopover || !root.isConnected || root.style.display === 'none') {
-      return;
-    }
-    try {
-      const openDialogs = document.querySelectorAll('dialog[open]');
-      const curModal = openDialogs.length ?
-          openDialogs[openDialogs.length - 1] : null;
-      if (curModal && curModal !== lastModalEl) {
-        if (root.matches(':popover-open')) root.hidePopover();
-        root.showPopover();
-        lastModalEl = curModal;
-      } else {
-        if (!curModal) lastModalEl = null;
-        if (!root.matches(':popover-open')) root.showPopover();
-      }
-    } catch (_e) {}
-  };
-  promoteTopLayer();
+__TOP_LAYER_PROMOTER__
+  const promoteTopLayer = createTopLayerPromoter(root);
+  promoteTopLayer(false);
 
   const rectOf = (sel) => {
     if (!sel) return null;
@@ -979,25 +958,6 @@ _OVERLAY_JS_TEMPLATE = r"""
       spot.style.height = (r.height + 2 * p) + 'px';
       return r;
     },
-    chip(text, state) {
-      promoteTopLayer();
-      chip.replaceChildren();
-      if (!text) { chip.style.display = 'none'; return true; }
-      if (state) {
-        const dot = document.createElement('span');
-        const d = px(L['chip.dot']);
-        dot.style.cssText = 'width:' + d + ';height:' + d +
-            ';border-radius:50%;box-sizing:border-box;background:' +
-            C['state.' + state] + ';border:' + px(2) + ' solid ' +
-            C['chip.text'] + ';';
-        chip.appendChild(dot);
-      }
-      const label = document.createElement('span');
-      label.textContent = text;
-      chip.appendChild(label);
-      chip.style.display = 'inline-flex';
-      return true;
-    },
     ff(text, elapsed) {
       promoteTopLayer();
       ffChip.replaceChildren();
@@ -1104,8 +1064,8 @@ _OVERLAY_JS_TEMPLATE = r"""
     setVisible(v) {
       root.style.display = v ? '' : 'none';
       if (v) {
-        promoteTopLayer();
-      } else if (supportsPopover) {
+        promoteTopLayer(true);
+      } else if (typeof root.hidePopover === 'function') {
         try {
           if (root.matches(':popover-open')) root.hidePopover();
         } catch (_e) {}
@@ -1254,7 +1214,7 @@ def build_overlay_js(tokens: dict[str, dict[str, object]] | None = None) -> str:
   """Returns the in-app overlay bootstrap JS with `tokens` inlined."""
   return _OVERLAY_JS_TEMPLATE.replace(
       "__TOKENS__", json.dumps(tokens or DESIGN_TOKENS)
-  )
+  ).replace("__TOP_LAYER_PROMOTER__", cdp.TOP_LAYER_PROMOTER_JS)
 
 
 def build_card_js(tokens: dict[str, dict[str, object]] | None = None) -> str:
@@ -1294,8 +1254,6 @@ class ReelRecorder(cdp.CDPRecorder):
     self.frame_log: list[dict[str, object]] = []
     self._segment_label = ""
     self._segment_count = 0
-    self._chip_text = ""
-    self._chip_state: str | None = None
     self.scenario_id: str | None = None
 
   # ---- overlay plumbing -------------------------------------------------
@@ -1306,16 +1264,11 @@ class ReelRecorder(cdp.CDPRecorder):
     return self.height / REFERENCE_HEIGHT
 
   def ensure_overlay(self) -> None:
-    """Mounts the Direction B overlay and restores cursor and chip state."""
+    """Mounts the Direction B overlay and restores cursor state."""
     self.eval_js(REEL_OVERLAY_JS)
     self.eval_js(
         f"window.__armRec.cursor({self.cur_x:.1f}, {self.cur_y:.1f}, false)"
     )
-    if self._chip_text:
-      self.eval_js(
-          f"window.__armRec.chip({json.dumps(self._chip_text)},"
-          f" {json.dumps(self._chip_state)})"
-      )
 
   def highlight(self, selector: str | None = None) -> None:
     """Shows the spotlight ring around `selector`, or clears it."""
@@ -1334,14 +1287,6 @@ class ReelRecorder(cdp.CDPRecorder):
     shot = self.call("Page.captureScreenshot", {"format": "png"})
     self.eval_js("window.__armRec && window.__armRec.setVisible(true)")
     return base64.b64decode(str(shot["data"]))
-
-  def set_chip(self, text: str, state: str | None = None) -> None:
-    """Sets the persistent scenario chip (state dot only in compare mode)."""
-    self._chip_text, self._chip_state = text, state
-    # Never draw into a tab the recorder did not create (for example the
-    # user's own tab when attached with `attach_port`).
-    if getattr(self, "_page_target_id", None) is not None:
-      self.ensure_overlay()
 
   # ---- segments ---------------------------------------------------------
 
@@ -1420,7 +1365,6 @@ class ReelRecorder(cdp.CDPRecorder):
         "computed_hold_s": round(computed, 3),
         "held_s": round(held, 3),
         "readable_s": round(held - fades, 3),
-        "chip": self._chip_text,
         "scenario_id": self.scenario_id,
     }
     entry.update(extra)
@@ -2332,7 +2276,6 @@ def run_reel(spec: dict[str, object]) -> dict[str, object]:
 
     for k, sc in enumerate(scenarios, start=1):
       rec.scenario_id = str(sc["id"])
-      rec.set_chip("")
       rec.begin_segment(f"s{k}_card")
       card = {
           "type": "numbered",
@@ -2353,17 +2296,14 @@ def run_reel(spec: dict[str, object]) -> dict[str, object]:
       compare = sc.get("compare")
       if not compare:
         rec.begin_segment(f"s{k}_current")
-        rec.set_chip(f"Scenario {k} of {total}", None)
         _run_variant(rec, sc["url"], sc["steps"], None)
         rec.end_segment(fi, fo)
         continue
       rec.begin_segment(f"s{k}_before")
-      rec.set_chip(f"Scenario {k} of {total} \u00b7 BEFORE", "before")
       before_png = _run_variant(
           rec, compare["before"]["url"], compare["before"]["steps"], "before"
       )
       rec.end_segment(fi, ft)
-      rec.set_chip("")
       rec.begin_segment(f"s{k}_switch")
       rec.render_card(
           {
@@ -2378,12 +2318,10 @@ def run_reel(spec: dict[str, object]) -> dict[str, object]:
       )
       rec.end_segment(ft, ft)
       rec.begin_segment(f"s{k}_after")
-      rec.set_chip(f"Scenario {k} of {total} \u00b7 AFTER", "after")
       after_png = _run_variant(
           rec, compare["after"]["url"], compare["after"]["steps"], "after"
       )
       rec.end_segment(ft, fo)
-      rec.set_chip("")
       if compare.get("recap", True):
         rec.begin_segment(f"s{k}_recap")
         recap = {

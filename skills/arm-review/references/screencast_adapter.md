@@ -52,6 +52,39 @@ Before launching a recording or screenshot capture:
         the local dev server in the background, recording `spawned_server_pid`
         so the session can clean it up on exit or timeout.
 
+### 2.1 Authenticated Apps & Sign-In Prompt Ladder (Never Abort on Auth Gates)
+
+Headless Chrome launched with an empty profile cannot complete interactive
+sign-in on its own. **Never** abort recording or fall back to manual-only
+testing solely because a target URL redirects to a login screen; walk this
+host-neutral ladder first (with host-specific tooling in Section 4):
+
+1.  **Attach to an Existing Signed-In Browser CDP Session (`attach_port`):**
+    -   If a signed-in browser is already exposing a local CDP debugging port,
+        attach via `attach_port` and probe the target URL. Note that v2
+        `ReelRecorder` (`instructional_reel.py`) records each scenario in a
+        fresh temporary tab (still applying viewport metrics to the initial
+        attached tab on connect and bringing tabs to front), whereas v1
+        `CDPRecorder` reuses the first existing `page` target unless a dedicated
+        tab is opened first.
+2.  **Use a Host Test-Account Adapter When Available:**
+    -   If the host environment provides a zero-touch test-account browser
+        adapter with access to the target app, use it to obtain an authenticated
+        CDP port and pass `attach_port`, remembering to shut down that external
+        browser session after encoding completes.
+3.  **Prompt the User to Sign In via `ask_question`:**
+    -   When the target URL requires the user's real session, open the exact
+        target URL in a headed browser session (never asking the user to type a
+        password into a proxied or embedded preview stream) and invoke
+        `ask_question` with the exact URL so the user can complete sign-in and
+        confirm before recording resumes. When reusing a headed scratch profile
+        headlessly, wait for the headed browser to exit cleanly after `SIGTERM`
+        (releasing `SingletonLock`), launch headless Chrome externally with
+        `--headless=new --user-data-dir=<profile>
+        --remote-debugging-port=<port>` plus GPU/password-store flags, attach
+        via `attach_port=<port>`, and terminate that external Chrome process
+        after encoding.
+
 ## 3. Core Recording Mechanics (Instructional Reels, `ADR 0020`)
 
 v2 recordings use `scripts/instructional_reel.py` (`run_reel`, or
@@ -79,17 +112,19 @@ run through the legacy `CDPRecorder` path unchanged.
 -   In-app overlays (`#armature-rec-root`, `#armature-rec-spot`,
     `#armature-rec-coach` and its eyebrow/badge/primary/secondary/steps
     children, `#armature-rec-beat`, `#armature-rec-cursor`,
-    `#armature-rec-chip`, `#armature-rec-ff-chip`) are built only with
+    `#armature-rec-ff-chip`) are built only with
     `document.createElement`, `document.createElementNS`, `.textContent`, and
     `.style.cssText`.
 -   **Strict Ban:** Never use `.innerHTML`, `.outerHTML`, or
     `insertAdjacentHTML` in overlay or card scripts.
 -   **Warm Amber Visual System & Referent Rule:** Direction C black cards use
     `#FDD663` accents (`15.0:1`). In-app Step Cards (`#armature-rec-coach`),
-    compact Beat Hints (`#armature-rec-beat`), and top-center status pills
-    (`#armature-rec-chip`, `#armature-rec-ff-chip`) share the Warm Amber Note
+    compact Beat Hints (`#armature-rec-beat`), and the timelapse-only
+    fast-forward pill (`#armature-rec-ff-chip`) share the Warm Amber Note
     palette (`#FDD663` bg, `#181200` ink, `13.3:1`) paired with a matching
-    `#FDD663` spotlight ring (`getBoundingClientRect()` at render time). Setting
+    `#FDD663` spotlight ring (`getBoundingClientRect()` at render time). No
+    persistent `"Scenario X of Y"` chip overlays the live application (scenario
+    numbering appears only on the black transition title cards). Setting
     `selector` shows the spotlight ring and attaches a directional pointer tail;
     omitting `selector` drops both ring and tail so stage-narrative Step Cards
     float in the bottom-center margin.

@@ -25,7 +25,7 @@
         "skills/arm-review/SKILL.md": "bafcf7855fbc2d0350895e38a491090130ef4d8749ada64eaeca48980ffb0ae0",
         "skills/arm-review/references/deep_review_checklists.md": "a3b904be795dea9c8849602d632778d95c48eb162994812cd462223d6b731d16",
         "skills/arm-review/references/review_loop_adapter.md": "af044d6c41a8cd5958daf196f38f72bc218895121a089ea9fe98b6bc445a95d8",
-        "skills/arm-review/references/screencast_adapter.md": "09b9f00e8532356d7fd9e90d6a4b67556cc4b92d0751f6d235320c446f885af4",
+        "skills/arm-review/references/screencast_adapter.md": "fa265d3e5c70e4562cc6cc6fe346b7078a905373218720de301b2f3d218587d3",
         "skills/arm-setup/SKILL.md": "8398fa5d8604b4e7261c654b57415ac3f1c4d4db16d47c061b012e5f5b960c7a",
         "skills/arm-setup/assets/adr_template.md": "7b33352d0b3f6af4b730fab44b6453b166decced8fa127fe708dfaa4c85d295a",
         "skills/arm-setup/assets/design_template.md": "f2e53201c14a0a1f5812696a2c64e57f70358add9e22286d6a72167e10931e91",
@@ -40,13 +40,13 @@
         "system_prompt_addition_chars": 29811,
         "always_on_tokens_est": 6750,
         "system_prompt_addition_tokens_est": 7452,
-        "total_pack_chars": 412530,
-        "total_pack_tokens_est": 103132,
+        "total_pack_chars": 414753,
+        "total_pack_tokens_est": 103688,
         "files": 23,
         "skills": 8
       },
-      "git_head": "31140a74ba7f8db94a5727d4ba00b02cc3dfa048",
-      "dirty_files": 15
+      "git_head": "236f185381a31bbffdf9ccd10b3336cd30735d6e",
+      "dirty_files": 6
     }
   },
   "excluded": {}
