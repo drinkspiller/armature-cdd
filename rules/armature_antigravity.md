@@ -31,17 +31,33 @@ description: Armature Antigravity UX adapter - maps interaction requirements ont
         as finished and skip `ask_question`, while Claude models often drop chat
         text next to tool calls.
     -   **Question box (`questions[0].question`, Antigravity GUI HTML):**
-        Put the full turn inside `question` (target `~160-250` words of visible
-        copy, default cap `~300` words unless a safety caveat needs more; omit
+        Put the full turn inside `question`: **as short as needed to plainly and
+        adequately communicate** (hard max `300` words of visible copy unless a
+        safety caveat needs more; do not pad short checks). Keep the exact
+        visual layout (`## <Topic>`, unlabeled overview, `OPTIONS` eyebrow, big
+        bold numbered option titles with `Recommended` pill on Option 1, `pl-5`
+        hanging indent, and bold `Pros:`/`Cons:` lines). Use plain words on all
+        turns (not only Pass 1): state concrete facts (no vague labels like
+        `"is safe"`, `"is fine"`, `"looks good"`, `"is clean"`), weave any prior
+        settled choice into the opening clause, translate internal
+        tags/RPCs/line numbers (keep-and-define only load-bearing terms the
+        reader acts on, unbackticked), keep sentences `<= 25` words in active
+        voice with flat factual tone and zero AI filler, preserve all
+        risk-bearing caveats, and end the overview with a direct closing
+        question (e.g., `"How would you like to proceed?"`). Omit
         `Implications:`, redundant bottom `Recommendation:` blocks, and
-        `Safe to ignore for now:` lines; fold each option's operational impact—
-        and on Option 1, the recommendation rationale—into its indented
-        one-sentence summary):
+        `Safe to ignore for now:` lines; fold operational impact (and on Option
+        1, the recommendation rationale) into each option's indented summary
+        (optional when the option title already says it all). Use
+        `<span style="font-size: 15px;">...</span>` for a single-paragraph 1-2
+        sentence overview only; for up to 3 short Markdown bullets, place the
+        bullets and closing question outside `<span>` with blank lines so the
+        inline span does not close early before `<ul>`:
 
         ```html
         ## <Topic>
 
-        <span style="font-size: 15px;">2-3 sentence plain-English overview (no code identifiers on Pass 1; weave any prior settled choice into the opening clause) ending with The choice here is <X>.</span>
+        <span style="font-size: 15px;"><1-2 short plain-English sentences ending with a direct closing question.></span>
 
         <div class="mt-5 mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Options</div>
 
@@ -50,7 +66,7 @@ description: Armature Antigravity UX adapter - maps interaction requirements ont
         <p class="text-lg font-semibold text-foreground">1. <Option 1 name> <span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); margin-left: 6px; vertical-align: middle;">Recommended</span></p>
         <div class="pl-5 flex flex-col gap-1.5">
 
-        <One-sentence plain-English summary explaining what Option 1 does and why it is recommended.>
+        <One short plain-English sentence explaining what Option 1 does and why it is recommended (optional if the title says it all).>
 
         <div class="flex flex-col gap-1 text-secondary-foreground">
 
@@ -65,7 +81,7 @@ description: Armature Antigravity UX adapter - maps interaction requirements ont
         <p class="text-lg font-semibold text-foreground">2. <Option 2 name></p>
         <div class="pl-5 flex flex-col gap-1.5">
 
-        <One-sentence plain-English summary explaining what Option 2 does and what happens.>
+        <One short plain-English sentence explaining what Option 2 does and what happens (optional if the title says it all).>
 
         <div class="flex flex-col gap-1 text-secondary-foreground">
 

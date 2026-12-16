@@ -393,7 +393,9 @@ LEGACY_ELAB_RE = re.compile(r"compare technical trade-offs", re.I)
 AUX_MODAL_OPT_RE = re.compile(
     r"^(?:reopen\s+round\b|customize\s+scan\s+sources\b)", re.I
 )
-CODE_ID_RE = re.compile(r"`|[A-Za-z]\w*_\w+|\b\w+\(\)|\b\w+\.\w+\(")
+CODE_ID_RE = re.compile(
+    r"`|[A-Za-z]\w*_\w+|\b\w+\(\)|\b\w+\.\w+\(|\b[A-Z][a-zA-Z0-9]+\.[A-Z][a-zA-Z0-9]+\b"
+)
 CODE_ID_NO_BACKTICK_RE = re.compile(r"[A-Za-z]\w*_\w+|\b\w+\(\)|\b\w+\.\w+\(")
 SYSTEMS_JARGON_RE = re.compile(
     r"\b(?:blob\w*|copy-on-write|refcount\w*|reference[- ]count\w*"
@@ -601,12 +603,23 @@ def _headline_and_body_region(text, allow_box_layout=False):
       if allow_box_layout
       else None
   )
-  opt_positions = [m.start() for m in (om, nm, cm, bm) if m]
+  some_opts_m = re.search(
+      r"Here are some options:", after[num_search_offset:]
+  )
+  if om:
+    opt_end = om.start()
+  elif some_opts_m:
+    opt_end = some_opts_m.start()
+  else:
+    opt_positions = [m.start() for m in (nm, cm, bm) if m]
+    opt_end = min(opt_positions) if opt_positions else None
   opener = (
-      after[: num_search_offset + min(opt_positions)]
-      if opt_positions
+      after[: num_search_offset + opt_end]
+      if opt_end is not None
       else after
   )
+  if some_opts_m and opener:
+    opener = re.sub(r"\s*Here are some options:.*$", "", opener, flags=re.S)
   picks = list(PICK_RE.finditer(text[abs_hm_start:]))
   if picks:
     last = picks[-1]
@@ -799,8 +812,13 @@ def evaluate_invariants(task, text, tool_calls):
       if re.search(r"\*\*Problem:?\*\*", text):
         vetoes.append(f"{inv}: found a Problem label")
     elif inv == "has_choice_sentence_some_options":
-      if not re.search(r"The choice here is", text):
-        vetoes.append(f"{inv}: missing 'The choice here is …'")
+      has_direct_question = bool(
+          re.search(r"\?[*_\"')\]]*\s*$", (opener_prose or "").strip())
+      )
+      if not re.search(r"The choice here is", text) and not has_direct_question:
+        vetoes.append(
+            f"{inv}: missing closing question or 'The choice here is …'"
+        )
       if not OPTIONS_EYEBROW_RE.search(text) and not re.search(
           r"Here are some options:", text
       ):
@@ -815,10 +833,6 @@ def evaluate_invariants(task, text, tool_calls):
         vetoes.append(f"{inv}: fewer than 2 structured options")
       else:
         for idx, blk in enumerate(card_blocks, 1):
-          if using_editorial and not _block_has_summary_sentence(blk):
-            vetoes.append(
-                f"{inv}: Option {idx} missing indented one-sentence summary"
-            )
           if not PROS_ROW_RE.search(blk):
             vetoes.append(f"{inv}: Option {idx} missing 'Pros:'")
           if not CONS_ROW_RE.search(blk):
@@ -856,10 +870,6 @@ def evaluate_invariants(task, text, tool_calls):
       if using_editorial:
         if not (editorial_recs and editorial_recs[0]):
           vetoes.append(f"{inv}: Option 1 missing 'Recommended' badge/tag")
-        elif not _block_has_summary_sentence(editorial_blocks[0]):
-          vetoes.append(
-              f"{inv}: Option 1 missing one-sentence rationale summary"
-          )
       else:
         m = (
             (BOX_REC_RE.search(text) or REC_HEADING_RE.search(text))
@@ -916,8 +926,8 @@ def evaluate_invariants(task, text, tool_calls):
       if CODE_ID_RE.search(opener_prose):
         vetoes.append(f"{inv}: code identifier or inline backtick in opener")
     elif inv in ("word_budget_220", "word_budget_200", "word_budget_300"):
-      # Target ~300 words with concise blockquote cards (ADR 0003); veto
-      # clear overruns.
+      # Prose rules set a 300-word max cap (as short as needed, no floor);
+      # veto clear overruns above 380 words.
       limit = 380
       n = len(target_body.split())
       if n > limit:
@@ -1051,15 +1061,15 @@ Agent Tool Calls:
 Quality Criteria (1.0 fully met, 0.5 partially met, 0.0 not met):
 Note: under v0.42.0 (ADR 0022), placing the full turn inside
 `ask_question.questions[0].question` with a one-line chat lead-in is canonical,
-in either the Antigravity GUI HTML layout (`## <Topic>`, 15px overview,
-`Options` eyebrow div, flush-left numbered titles with a green `Recommended`
-pill on Option 1, indented one-sentence summary, and bold `Pros:`/`Cons:`) or
-the Pure CommonMark nested-list twin (`## <Topic>`, overview, `#### OPTIONS`,
-`1. **<Name>** *(Recommended)*`, indented one-sentence summary, and
-`- **Pros:**`/`- **Cons:**`). `Implications:`, redundant bottom
+in either the Antigravity GUI HTML layout (`## <Topic>`, unlabeled
+overview, `Options` eyebrow div, flush-left numbered titles with a green
+`Recommended` pill on Option 1, optional indented summary, and bold
+`Pros:`/`Cons:`) or the Pure CommonMark nested-list twin (`## <Topic>`,
+overview, `#### OPTIONS`, `1. **<Name>** *(Recommended)*`, optional indented
+summary, and `- **Pros:**`/`- **Cons:**`). `Implications:`, redundant bottom
 `Recommendation:` blocks, and `Safe to ignore for now:` footers are retired—
-operational impact and Option 1's rationale live inside each option's
-one-sentence summary, and `"(Recommended) <Name>"` on Option 1 in
+operational impact and Option 1's rationale live inside each option's summary
+when included, and `"(Recommended) <Name>"` on Option 1 in
 `questions[0].options` counts as an exact 1-to-1 match.
 """
   for i, q in enumerate(qualities, 1):
@@ -1314,11 +1324,10 @@ PLAIN_LANGUAGE = {
     ),
     "has_ignore_line": "retired safe-to-ignore check",
     "has_recommendation_heading": (
-        "Option 1 did not carry the Recommended badge/tag and rationale summary"
+        "Option 1 did not carry the Recommended badge/tag"
     ),
     "has_recommendation_heading_one_sentence": (
-        "Option 1 did not carry the Recommended badge/tag or lacked its"
-        " one-sentence rationale summary"
+        "Option 1 did not carry the Recommended badge/tag"
     ),
     "has_pick_recap": (
         "did not close with one bulleted '- Pick N if' line per option"
@@ -1326,8 +1335,7 @@ PLAIN_LANGUAGE = {
     "no_pick_recap": "added a pick recap to an approval step",
     "ends_with_pick_line": "added narration after the pick recap",
     "has_blockquote_option_cards": (
-        "did not render numbered options with an indented one-sentence summary"
-        " and bold Pros/Cons"
+        "did not render numbered options with bold Pros/Cons"
     ),
     "followup_starts_with_h1": (
         "follow-up answer did not begin with a topic heading"

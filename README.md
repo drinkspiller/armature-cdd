@@ -206,13 +206,16 @@ implementation plan is drafted:
     `status: draft` and `armature/active_context.md`) rather than reprinted at
     the top of every chat message. Each turn opens directly with a clean
     `# <Topic>` (H1) headline grounded in familiar domain nouns from the request
-    and a 2–3 sentence plain-English orientation free of code symbols, backend
-    jargon, and fenced `text` ASCII flow diagram blocks, followed by
-    `The choice here is … Here are some options:`, 2–4 concise blockquote option
-    cards (`> **Option 1: <Option name> (Recommended)**` with single-clause
-    inline `**Pros:**`, `**Cons:**`, and `**Implications:**` bullets), a
-    `Safe to ignore for now` line, a one-sentence `Recommendation: Option 1`,
-    and bulleted `- Pick N if …` recap lines. Modal choices match `<Option name>`
+    and a `1–2` sentence (or up to `3` short bullet) plain-English overview
+    free of code symbols, backend jargon, and fenced `text` ASCII flow diagram
+    blocks (with concrete facts, no vague status labels like `"is safe"`, and
+    a direct closing question), written as short as needed to plainly and
+    adequately communicate (hard max `<= 300` words visible unless a safety
+    caveat needs more), followed by the `Options` eyebrow, 2–4 container-free
+    numbered options with `Recommended` on Option 1, an optional indented
+    short summary, and indented bold `Pros:` / `Cons:` (omitting
+    `Implications:`, `Safe to ignore for now`, and redundant bottom
+    `Recommendation:` blocks). Modal choices match `<Option name>`
     in 1-to-1 order followed by
     `"I need more context, zoom out and give examples"`, which opens with an
     `# <Topic>` H1 heading and walks through concrete workflow examples above
@@ -741,4 +744,4 @@ Armature preserves **transparent dual-discovery**:
 
 ## Version
 
-Current: **v0.44.1** — See [CHANGELOG.md](CHANGELOG.md) for release notes.
+Current: **v0.45.0**: See [CHANGELOG.md](CHANGELOG.md) for release notes.
