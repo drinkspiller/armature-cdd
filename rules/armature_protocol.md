@@ -120,44 +120,54 @@ Before executing any command, resolve `{PROJECT_CONTEXT_DIR}` (§5) and load:
     sentence in chat (`armature_antigravity.md`), unless Plain-Text Question
     Mode applies. Never print option cards or `- Pick` bullets in chat when
     using `ask_question`.
--   **Focus + Succinct Zoom-Out Layout (`~160-250` Words Target, `<= 300`
-    Default Cap):** Keep settled decisions and queued questions on disk
-    (`spec.md` `status: draft` + `active_context.md`) rather than repeating
-    `**Settled**`, `**Now**`, `**Up next**`, or `Round X settled:` ledgers, so
-    the user can focus on the active question. Inside `ask_question`'s
-    `question` field (universal Pure CommonMark below—or the host GUI adapter
-    template in `armature_antigravity.md` when running in Antigravity's GUI
-    panel):
+-   **Focus + Succinct Zoom-Out Layout (As Short As Needed, `<= 300` Words
+    Max):** Keep settled decisions and queued questions on disk (`spec.md`
+    `status: draft` + `active_context.md`) rather than repeating `**Settled**`,
+    `**Now**`, `**Up next**`, or `Round X settled:` ledgers, so the user can
+    focus on the active question. Inside `ask_question`'s `question` field
+    (universal Pure CommonMark below, or the host GUI adapter template in
+    `armature_antigravity.md` when running in Antigravity's GUI panel), write
+    **as short as needed to plainly and adequately communicate** (hard max
+    `<= 300` words visible unless a safety caveat needs more; do not pad short
+    checks). Use plain words on all turns (not only Pass 1): state concrete
+    facts (no vague labels like `"is safe"`, `"is fine"`, `"looks good"`,
+    `"is clean"`), weave any prior settled choice into the opening clause, keep
+    sentences `<= 25` words in active voice with flat factual tone and zero AI
+    filler, preserve all risk-bearing caveats, translate internal tags/RPCs/line
+    numbers (keep-and-define only load-bearing terms the reader acts on,
+    unbackticked), and end the overview with a direct closing question (e.g.,
+    `"How would you like to proceed?"`):
 
     ```markdown
     ## <Topic>
 
-    2-3 sentence plain-English overview (behavior-first, no code identifiers on Pass 1; weave any prior settled choice into the opening clause) ending with The choice here is <X>.
+    <1-2 short plain-English sentences (or up to 3 short bullets for distinct facts) ending with a direct closing question.>
 
     #### OPTIONS
 
     1. **<Option 1 name>** *(Recommended)*
 
-       <One-sentence plain-English summary explaining what Option 1 does and why it is recommended.>
+       <One short plain-English sentence explaining what Option 1 does and why it is recommended (optional if the title says it all).>
 
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>
 
     2. **<Option 2 name>**
 
-       <One-sentence plain-English summary explaining what Option 2 does and what happens.>
+       <One short plain-English sentence explaining what Option 2 does and what happens (optional if the title says it all).>
 
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>
     ```
 
     Omit fenced `text` ASCII flow diagrams, `Implications:` lines (fold
-    operational impact into each option's one-sentence summary), redundant
-    bottom `Recommendation:` blocks (Option 1 carries `Recommended` and its
-    summary explains why), and `Safe to ignore for now:` lines. Never put
-    internal symbol/RPC names in headlines, overviews, or option names during
-    Pass 1; match `options` 1:1 to `<Option name>` titles (Option 1 prefixed
-    with `"(Recommended) "`), plus
+    operational impact into each option's summary), redundant bottom
+    `Recommendation:` blocks (Option 1 carries `Recommended` and its summary
+    explains why), and `Safe to ignore for now:` lines. Never put raw
+    internal symbol/RPC/tag names in headlines, overviews, or option names on
+    any `ask_question` turn (keep-and-define only load-bearing terms the reader
+    directly acts on); match `options` 1:1 to `<Option name>` titles (Option 1
+    prefixed with `"(Recommended) "`), plus
     `"I need more context, zoom out and give examples"` on substantive turns.
     When the user asks a purely informational follow-up (no open decision),
     answer in chat starting with `# <Topic>` (H1) and skip `ask_question`. When

@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.0] - 2026-12-16
+
+### Changed
+
+-   **Plain-language, cap-not-target `ask_question` prose inside the locked
+    `v0.42.0` layout (`rules/armature_antigravity.md`,
+    `rules/armature_protocol.md`, `skills/arm-new-track/`,
+    `skills/arm-setup/SKILL.md`, `skills/arm-implement/SKILL.md`,
+    `evals/skillopt/run_interview_format_opt.py`)**: Replaced the `~160-250`
+    word target with "as short as needed to plainly and adequately communicate"
+    (hard max `<= 300` words visible unless a safety caveat needs more, no
+    padding); extended plain-language and jargon-triage rules across all
+    `ask_question` turns (not only Pass 1); banned vague status labels
+    (`"is safe"`, `"is fine"`, `"looks good"`, `"is clean"`) in favor of
+    concrete facts while preserving risk-bearing caveats; allowed 1-2 short
+    sentences or up to 3 short bullets in the overview (outside inline `<span>`
+    in Antigravity GUI HTML); required a direct closing question (keeping
+    `"The choice here is <X>."` allowed); made indented option summaries
+    optional when the verb-led option title already explains the choice;
+    relaxed `has_choice_sentence_some_options` to accept either
+    `"The choice here is"` or a closing `?` in `opener_prose`; removed
+    unconditional summary-sentence vetoes on optional summaries; and extended
+    opener code-identifier checks to catch unbackticked `PascalCase.Method` RPC
+    names.
+
 ## [0.44.1] - 2026-12-09
 
 ### Changed

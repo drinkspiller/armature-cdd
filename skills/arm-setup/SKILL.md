@@ -39,11 +39,11 @@ project).
         `ask_question` (Step 2.0 Scope Gate) in that exact same step with the
         full Brownfield Context Discovery Scope decision inside
         `questions[0].question` (`## Context Discovery Scope`, unlabeled
-        overview ending in `The choice here is which sources setup reads before
-        drafting.`, `Options` eyebrow, 3 flush-left numbered options with
-        `Recommended` badge/tag on Option 1, indented one-sentence summaries
-        folding operational impact and Option 1's rationale, and indented bold
-        `Pros:` / `Cons:`—with zero `Implications:`, zero bottom
+        overview ending in a direct closing question, `Options` eyebrow, 3
+        flush-left numbered options with `Recommended` badge/tag on Option 1,
+        optional indented short summaries folding operational impact and Option
+        1's rationale, and indented bold `Pros:` / `Cons:` with zero
+        `Implications:`, zero bottom
         `Recommendation:`, and zero `Safe to ignore for now:`) explaining that
         Deep Retroactive Archaeology mines VCS commits and transcripts to inform
         all artifacts AND executes an autonomous batch synthesis "Ralph loop"
@@ -131,21 +131,26 @@ project).
             brownfield indicators (never printing full option cards in chat
             unless Plain-Text Question Mode applies) and invoke `ask_question`
             in that exact same step with the full structured Markdown decision
-            inside `questions[0].question` (`~160-250` words, `<= 300` words):
+            inside `questions[0].question` (as short as needed, hard max
+            `<= 300` words unless a safety caveat needs more; do not pad short
+            checks; concrete facts with no vague labels like `"is safe"`,
+            `"is fine"`, `"looks good"`, or `"is clean"`, sentences `<= 25`
+            words):
             -   *Inside `questions[0].question`:* `## Context Discovery Scope`,
                 an unlabeled overview stating what changes in practice depending
                 on the scope (history-backed setup docs versus a quick
-                file-based start) ending in
-                `The choice here is which sources setup reads before drafting.`,
+                file-based start) ending in a direct closing question (e.g.,
+                `Which sources should setup read before drafting?`),
                 the `Options` eyebrow (`<div>` in GUI HTML or `#### OPTIONS` in
                 Pure Markdown), and 3 flush-left numbered options (`1. Search
                 past conversations, commit history, and current codebase (Deep
                 Retroactive Archaeology)` with the `Recommended` badge/tag, `2.
                 Look only at current codebase contents (Current Snapshot Only)`,
                 `3. Customize scan sources (e.g., commits + files only, or
-                manual description)`), each followed by an indented one-sentence
-                summary (folding operational impact and Option 1's rationale
-                into the summary) and indented bold `Pros:` / `Cons:`—with no
+                manual description)`), each followed by an optional indented
+                short summary (folding operational impact and Option 1's
+                rationale into the summary) and indented bold `Pros:` / `Cons:`,
+                with no
                 `Implications:`, no redundant bottom `Recommendation:`, and no
                 `Safe to ignore for now:`. Explicitly note that Deep Retroactive
                 Archaeology mines VCS commits and past session transcripts to

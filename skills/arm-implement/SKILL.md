@@ -56,15 +56,17 @@ deliverables, synchronizing documentation, and managing track cleanup.
             `**Up next**` lists and zero fenced `text` ASCII flow diagrams):
             -   Clean topic headline (`## <Topic>`, no `Round 1, Question 1`
                 prefix)
-            -   Unlabeled 2–3 sentence plain-English overview (no `**Context:**`
-                label, no prose code identifiers) ending in
-                `The choice here is <X>.`
+            -   Unlabeled 1–2 short plain-English sentences (or up to 3 short
+                bullets, concrete facts only, no vague labels like `"is safe"`,
+                `"is fine"`, `"looks good"`, or `"is clean"`, no `**Context:**`
+                label, no raw prose code identifiers) ending in a direct closing
+                question (e.g., `"How would you like to proceed?"`)
             -   `Options` eyebrow (`<div>` in GUI HTML or `#### OPTIONS` in Pure
                 Markdown) followed by 2–4 flush-left numbered options
                 (`1. <Option 1 name>` with `Recommended` badge/tag, then
-                `2..K`), each with an indented one-sentence summary (folding in
-                operational impact and Option 1's rationale) and indented bold
-                `Pros:` / `Cons:` (no `Implications:`, no redundant bottom
+                `2..K`), each with an optional indented short summary (folding
+                in operational impact and Option 1's rationale) and indented
+                bold `Pros:` / `Cons:` (no `Implications:`, no redundant bottom
                 `Recommendation:`, no `Safe to ignore for now:`)
             -   *(In Plain-Text Question Mode only, render `# <Topic>`,
                 overview, `#### OPTIONS`, pure CommonMark nested ordered list

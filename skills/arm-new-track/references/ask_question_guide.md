@@ -17,12 +17,24 @@ review gates):
     option cards, `Pros`/`Cons` lists, or `- Pick N if …` bullets in chat—full
     chat cards cause Gemini-family models to treat the turn as finished and drop
     `ask_question`, while Claude models often drop chat text next to tool calls.
-2.  **Full Turn Inside `questions[0].question`:** Put the complete interview
-    turn inside `question` (target `~160-250` words of visible copy, default cap
-    `~300` words unless a safety caveat needs more). Omit `Implications:`,
-    redundant bottom `Recommendation:` blocks, and `Safe to ignore for now:`
-    lines—fold operational impact (and Option 1's rationale) into each option's
-    indented one-sentence summary.
+2.  **Full Turn Inside `questions[0].question`:** Put the complete decision
+    turn inside `question`, keeping the exact layout (`## <Topic>`, unlabeled
+    overview, `OPTIONS` eyebrow, big bold numbered option titles with
+    `Recommended` on Option 1, hanging indent, and bold `Pros:`/`Cons:`). Write
+    **as short as needed to plainly and adequately communicate** (hard max
+    `<= 300` words of visible copy unless a safety caveat needs more; do not pad
+    short checks). Apply the plain-language standard on every `ask_question`
+    turn (not only Pass 1): state concrete facts (never vague labels like
+    `"is safe"`, `"is fine"`, `"looks good"`, or `"is clean"`), translate raw
+    tags/RPCs/line numbers while keeping-and-defining load-bearing terms the
+    reader acts on (unbackticked in prose), keep sentences `<= 25` words in
+    active voice with flat factual tone, preserve all risk-bearing caveats, and
+    end the overview with a direct closing question (e.g., `"How would you like
+    to proceed?"`; `"The choice here is <X>."` remains allowed). Omit
+    `Implications:`, redundant bottom `Recommendation:` blocks, and
+    `Safe to ignore for now:` lines; fold operational impact (and Option 1's
+    rationale) into each option's indented summary (optional when the option
+    title already says it all).
 
     -   **Antigravity GUI Panels (Antigravity IDE, Hub, Desktop, and compatible
         rich-HTML chat hosts):**
@@ -67,7 +79,7 @@ review gates):
     Never substitute `Pick N if …` sentences as option labels.
 2.  **Surface Hygiene Inside `question`:** Use `## <Topic>`, an `Options`
     eyebrow (`<div>` in GUI HTML; `#### OPTIONS` in Pure Markdown), flush-left
-    numbered titles with `Recommended` on Option 1, and an indented one-sentence
+    numbered titles with `Recommended` on Option 1, and an optional indented
     summary plus bold `Pros:` / `Cons:` (no enclosing cards, no `+`/`-`, no
     `Implications:`, no bottom `Recommendation:`, no `Safe to ignore for now:`).
     On follow-ups and zoom-outs, use

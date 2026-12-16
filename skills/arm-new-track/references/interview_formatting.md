@@ -3,17 +3,25 @@
 This reference defines the visual layout and everyday plain-language rules for
 interactive interview turns in `/arm-new-track` (Step 5) and `/arm-setup`.
 
-## 1. Everyday Plain-Language Standard (Zero Code Identifiers in Step 5)
+## 1. Everyday Plain-Language Standard (All `ask_question` Turns)
 
-During Step 5 (the human decision interview), questions, options, and trade-offs
-must be written in everyday plain English anchored in familiar domain nouns from
-the user's request:
+On all user-facing `ask_question` turns (Step 5 design interviews, routine PR
+status checks, bug diagnoses, and follow-ups), keep the locked layout and write
+plain English that is relevant, findable, understandable, and usable:
 
--   **Zero code identifiers or inline backticks** in prose (the overview
-    paragraph, option names, one-sentence option summaries, or `Pros:` /
-    `Cons:`).
--   **Zero un-translated backend jargon** (*"blob"*, *"copy-on-write"*,
-    *"refcount"*, *"in-flight"*, *"idempotent"*, *"fan-out"*, *"mutex"*).
+-   **Plain English and Jargon Triage:** Translate internal tags, RPC names,
+    line numbers, and backend jargon (*"blob"*, *"copy-on-write"*, *"refcount"*,
+    *"in-flight"*, *"idempotent"*, *"fan-out"*, *"mutex"*) into plain effects.
+    Keep-and-define only load-bearing terms the reader directly acts on, left
+    unbackticked in prose (for example, dry-run or force-push).
+-   **Concrete Facts Only (Flat Factual Tone):** Keep sentences `<= 25` words,
+    active voice, short plain words (*use*, *before*, *because*). Do not use
+    vague status labels (`"is safe"`, `"is fine"`, `"looks good"`,
+    `"is clean"`), even when followed by a colon; state the actual fact
+    directly. Skip AI filler, magic adverbs, negative parallelism, and
+    em-dashes.
+-   **Zero-Loss Caveats:** Never omit risk-bearing qualifiers (for example,
+    auto-merge off, uncommitted local edits, merge hold active) to save words.
 -   **Silent On-Disk State Checkpointing (Zero Ledger Clutter):** Persist
     settled decisions and remaining open questions strictly on disk in `spec.md`
     (`status: draft`, under `## Settled Decisions` and `## Open Questions`) and
@@ -31,8 +39,9 @@ the user's request:
 On every Step 5 decision turn (when Plain-Text Question Mode is not active),
 write **only one short lead-in sentence in chat** naming the topic (no option
 cards or `- Pick` bullets in chat), and put the full structured turn inside
-`ask_question`'s `questions[0].question` field (target `160-250` words of
-visible copy, default cap `<= 300` words unless a safety caveat needs more).
+`ask_question`'s `questions[0].question` field (**as short as needed to plainly
+and adequately communicate**, hard max `<= 300` words of visible copy unless a
+safety caveat needs more; do not pad short checks).
 
 ### Shared Content Model (All Harnesses)
 
@@ -40,19 +49,20 @@ visible copy, default cap `<= 300` words unless a safety caveat needs more).
     `## Devil's Advocate: <Topic>` / `## Finding <F> of <N>: <Subtitle>` in
     Phase 5b). Omit `Round <R>, Question <Q> of <N>:` bookkeeping prefixes, and
     do **not** include fenced `text` ASCII flow diagram blocks.
-2.  **Unlabeled succinct overview (`2-3` plain-English sentences + bridge):**
-    directly beneath `## <Topic>`, write everyday plain-English sentences
-    anchored in familiar domain nouns stating what happens right before and
-    right after this moment in the workflow (weaving any prior settled choice
-    naturally into the opening clause), ending with
-    `The choice here is <5-9 words>.`
+2.  **Unlabeled succinct overview (`1-2` short sentences or up to `3` short
+    bullets + closing question):** directly beneath `## <Topic>`, state concrete
+    facts in plain English (weaving any prior settled choice naturally into the
+    opening clause, without vague labels like `"is safe"`/`"is fine"`), and end
+    with a direct closing question (e.g., `"How would you like to proceed?"`;
+    `"The choice here is <X>."` remains allowed). Do not add extra
+    `Status`/`Problem`/`Decision` mini-headers.
 3.  **`Options` section eyebrow + flush-left numbered options (`1..K`,
     recommended first):**
     -   Numbered short name flush left (`1. <Option name>`); **Option 1**
         carries the `Recommended` pill/tag.
-    -   Indented **one-sentence plain-English summary** explaining what that
-        choice does and what happens (folding operational impact—and on Option
-        1, the recommendation rationale—into this sentence).
+    -   Indented **short plain-English summary** explaining what that choice
+        does and what happens (folding operational impact and Option 1's
+        rationale; optional when the option title already says it all).
     -   Indented bold **`Pros:`** (single clause) and bold **`Cons:`** (single
         clause). Never use enclosing option card containers or `+`/`-` symbols.
     -   **Permanent Omissions:** Never emit `Implications:` lines, redundant
@@ -81,20 +91,20 @@ visible copy, default cap `<= 300` words unless a safety caveat needs more).
     ```markdown
     ## <Topic>
 
-    2-3 sentence plain-English overview ending with The choice here is <X>.
+    <1-2 short plain-English sentences (or up to 3 short bullets for distinct facts) ending with a direct closing question (e.g., How would you like to proceed?).>
 
     #### OPTIONS
 
     1. **<Option 1 name>** *(Recommended)*
 
-       <One-sentence plain-English summary explaining what Option 1 does and why it is recommended.>
+       <Short plain-English summary (optional if the title says it all).>
 
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>
 
     2. **<Option 2 name>**
 
-       <One-sentence plain-English summary explaining what Option 2 does and what happens.>
+       <Short plain-English summary (optional if the title says it all).>
 
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>
@@ -109,8 +119,9 @@ adjust.
 When Plain-Text Question Mode applies (`rules/armature_antigravity.md`: the user
 asked to stop using the box, `ask_question` is unavailable, or a recovery box
 also failed), render the same content directly in chat without calling
-`ask_question`: `# <Topic>` (H1), plain overview ending in
-`The choice here is <X>.`, `#### OPTIONS`, the pure CommonMark nested ordered
+`ask_question`: `# <Topic>` (H1), plain overview ending in a direct closing
+question (e.g., `How would you like to proceed?`), `#### OPTIONS`, the pure
+CommonMark nested ordered
 list options above (no `Implications:`, no bottom `Recommendation:`, no
 `Safe to ignore for now:`), and `- Pick N if <condition>.` bullets.
 

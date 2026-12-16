@@ -105,17 +105,22 @@ resolving all open rounds, questions, and ambiguities.
     `skills/arm-new-track/references/interview_formatting.md`, and
     `skills/arm-new-track/references/ask_question_guide.md`: `## <Topic>`
     headline without `Round R, Question Q` prefixes and with zero fenced `text`
-    ASCII flow diagrams, an unlabeled 2–3 sentence plain-English overview ending
-    in `The choice here is <X>.` with zero prose code identifiers or backend
-    systems jargon, `Options` eyebrow (`<div>` in Antigravity GUI HTML or
-    `#### OPTIONS` in Pure CommonMark), 2–4 container-free flush-left numbered
-    options placing the recommended option at `1.` with a `Recommended`
-    badge/tag, an indented one-sentence plain-English summary per option folding
-    operational impact and Option 1's rationale, and indented bold `Pros:` /
-    `Cons:`—omitting `Implications:`, redundant bottom `Recommendation:` blocks,
-    and `Safe to ignore for now:` footers, targeting `160-250` visible words and
-    staying `<= 300` words by default with **zero `**Settled**` / `**Now**` /
-    `**Up next**` lists**). NEVER emit raw `call:default_api:ask_question{...}`
+    ASCII flow diagrams, an unlabeled plain-English overview (1-2 short
+    sentences or up to 3 short bullets, concrete facts only, no vague labels
+    like `"is safe"`, `"is fine"`, `"looks good"`, or `"is clean"`, ending in a
+    direct closing question such as `"How would you like to proceed?"`) with
+    zero prose code identifiers or backend systems jargon (keep-and-define only
+    load-bearing terms the reader acts on, unbackticked), `Options` eyebrow
+    (`<div>` in Antigravity GUI HTML or `#### OPTIONS` in Pure CommonMark), 2–4
+    container-free flush-left numbered options placing the recommended option at
+    `1.` with a `Recommended` badge/tag, an optional indented short
+    plain-English summary per option folding operational impact and Option 1's
+    rationale, and indented bold `Pros:` / `Cons:`, omitting `Implications:`,
+    redundant bottom `Recommendation:` blocks, and `Safe to ignore for now:`
+    footers, written as short as needed to plainly and adequately communicate
+    (hard max `<= 300` words visible unless a safety caveat needs more) with
+    **zero `**Settled**` / `**Now**` / `**Up next**` lists**). NEVER emit raw
+    `call:default_api:ask_question{...}`
     strings in the markdown stream, and don't end your turn after markdown
     without calling `ask_question` unless Plain-Text Question Mode applies. In
     `ask_question`, populate `options` `1..K` using the **exact same
@@ -335,10 +340,10 @@ resolving all open rounds, questions, and ambiguities.
             step with the full-context editorial decision inside
             `questions[0].question` (`## <Topic>` headline without `Round R,
             Question Q` prefixes, unlabeled plain-English overview ending in
-            `The choice here is <X>.`, `Options` eyebrow, 2–3 flush-left
+            a direct closing question, `Options` eyebrow, 2–3 flush-left
             numbered options with a `Recommended` badge/tag on Option 1,
-            indented one-sentence summaries, and indented bold `Pros:` /
-            `Cons:`—with zero `Implications:`, zero bottom `Recommendation:`,
+            optional indented short summaries, and indented bold `Pros:` /
+            `Cons:` with zero `Implications:`, zero bottom `Recommendation:`,
             zero `Safe to ignore for now:`, and zero `**Settled**` / `**Now**` /
             `**Up next**` lists) proposing to record `legacy_fences` in
             `armature/tech-stack.md` (`## Legacy & Deprecated Boundaries` for
@@ -441,10 +446,14 @@ resolving all open rounds, questions, and ambiguities.
                 or `Linking a Layer on the Stage`;
                 `## Keeping Remixes and Live Samples Safe from Broken Files`
                 rather than `Independent Blob Ownership and In-Flight Reads`).
-            3.  *Unlabeled Plain-English Overview (`2–3` Sentences + Bridge)*:
-                Directly beneath `## <Topic>`, write an unlabeled paragraph of
-                **2–3 everyday English sentences (`<= 55 words` total)** on
-                **Pass 1** anchored directly in the concrete, familiar domain
+            3.  *Unlabeled Plain-English Overview (`1-2` Short Sentences or up to
+                `3` Short Bullets + Closing Question)*: Directly beneath
+                `## <Topic>`, write an unlabeled block of **1–2 short everyday
+                English sentences (or up to 3 short bullets for distinct facts;
+                `<= 55 words` cap)** (wrapped in
+                `<span style="font-size: 15px;">...</span>` for single-paragraph
+                overviews only; keep bullets outside `<span>` with blank lines)
+                anchored directly in the concrete, familiar domain
                 nouns named in the user's request or product workflow (e.g.,
                 *"linking a layer to a null parent"*, *"remixing a sample"*,
                 *"editing the same calendar event on both phones"*), situating
@@ -464,7 +473,9 @@ resolving all open rounds, questions, and ambiguities.
                 handles"*, *"in-place overwrite"*, *"mint a clone"*,
                 *"monotonically"*, *"idempotent"*, *"fan-out"*, *"race
                 condition"*, *"mid-download race"*, *"couples deletion"*,
-                *"mutex"*). End with `The choice here is <5–9 words>.`
+                *"mutex"*). End with a direct closing question (e.g.,
+                `"How would you like to proceed?"`;
+                `"The choice here is <5–9 words>."` remains allowed).
             4.  *`Options` Eyebrow + Container-Free Numbered Options
                 (Order-Locked with Recommended Option First at Option 1)*:
                 Render the `Options` eyebrow (`<div class="mt-5 mb-1 ...">Options</div>`
@@ -475,13 +486,15 @@ resolving all open rounds, questions, and ambiguities.
                 recommended option first at Option 1 with the `Recommended`
                 pill/tag so `question` options `1..K` match `options` `1..K` in
                 exact 1-to-1 order. Under each numbered heading (`3–8` plain
-                words stating what happens in everyday words on **Pass 1**),
-                indent a **one-sentence plain-English summary** explaining what
-                that choice does and what happens (folding operational impact—
-                and on Option 1, the recommendation rationale—into this
-                sentence), followed by indented bold **`Pros:`** (single clause)
-                and bold **`Cons:`** (single clause), keeping visible copy
-                between `160-250` words (`<= 300` words by default). Permanently
+                words stating what happens in everyday words), optionally indent
+                a short plain-English summary explaining what that choice does
+                and what happens (omit if the title says it all; otherwise fold
+                operational impact and Option 1's rationale into this sentence),
+                followed by indented bold **`Pros:`** (single clause) and bold
+                **`Cons:`** (single clause), written **as short as needed to
+                plainly and adequately communicate** (hard max `<= 300` words by
+                default unless a critical safety caveat requires more; do not
+                pad short checks). Permanently
                 omit `Implications:` rows, redundant bottom `Recommendation:`
                 blocks/rails, and `Safe to ignore for now:` footers. Never use
                 enclosing option card containers or `+`/`-` symbols.
@@ -663,20 +676,22 @@ resolving all open rounds, questions, and ambiguities.
                 (with only a one-line lead-in sentence in chat) using the layout
                 defined under *Mandatory Interview Turn Layout* above: a clean
                 `## <Topic>` headline (no `Round R, Question Q` prefixes and
-                zero fenced `text` ASCII flow diagrams), an unlabeled 2–3
-                sentence plain-English overview (zero prose code identifiers and
-                zero backend systems jargon on Pass 1) ending in
-                `The choice here is <X>.`, the `Options` eyebrow (`<div>` in
-                Antigravity GUI HTML or `#### OPTIONS` in Pure Markdown),
-                and 2–4 container-free flush-left numbered options placing the
+                zero fenced `text` ASCII flow diagrams), an unlabeled
+                plain-English overview (`1-2` short sentences or up to `3` short
+                bullets, concrete facts only, zero vague labels like
+                `"is safe"`, `"is fine"`, `"looks good"`, or `"is clean"`, zero
+                prose code identifiers, and zero backend systems jargon) ending
+                in a direct closing question, the `Options` eyebrow (`<div>` in
+                Antigravity GUI HTML or `#### OPTIONS` in Pure Markdown), and
+                2–4 container-free flush-left numbered options placing the
                 recommended option first at `1.` with the `Recommended`
-                badge/tag, each with an indented one-sentence plain-English
+                badge/tag, each with an optional indented short plain-English
                 summary (folding operational impact and Option 1's rationale)
-                and indented bold `Pros:` / `Cons:`—omitting `Implications:`,
+                and indented bold `Pros:` / `Cons:`, omitting `Implications:`,
                 bottom `Recommendation:` blocks, and `Safe to ignore for now:`
-                footers. Target `160-250` visible words (`<= 300` words by
-                default; exceed 300 only when cutting a critical safety caveat
-                would mislead the user). Don't render `**Settled**` / `**Now**`
+                footers. Write as short as needed to plainly and adequately
+                communicate (hard max `<= 300` words by default; exceed 300 only
+                when cutting a critical safety caveat would mislead the user). Don't render `**Settled**` / `**Now**`
                 / `**Up next**` lists or fenced `text` ASCII flow diagrams.
             -   **Zoom-In View (`"zoom in"` Write-In Only):** Strictly when the
                 user explicitly writes in `"zoom in"`, expand each option's
@@ -757,7 +772,7 @@ resolving all open rounds, questions, and ambiguities.
                         `## Devil's Advocate: Finding 1 of N — <Plain Title>`
                         with the full-context options (`Options` eyebrow,
                         numbered options with `Recommended` on Option 1,
-                        indented one-sentence summaries, bold `Pros:` / `Cons:`;
+                        optional indented short summaries, bold `Pros:` / `Cons:`;
                         no `Implications:`, no bottom `Recommendation:`, no
                         `Safe to ignore for now:`). Populate `options` `1..K`
                         1:1 (including `"Reopen Round <R> to revise <topic>"`
@@ -798,7 +813,7 @@ resolving all open rounds, questions, and ambiguities.
                         -   Directly beneath the divider, the **rewritten**
                             `## <Plain Topic>` decision (overview, `Options`
                             eyebrow, flush-left numbered options with
-                            `Recommended` on Option 1, indented one-sentence
+                            `Recommended` on Option 1, optional indented short
                             summaries, and bold `Pros:` / `Cons:`) in concrete
                             everyday domain words. **NEVER** copy-paste the
                             prior turn's vague headlines, overviews, or option
@@ -873,14 +888,16 @@ resolving all open rounds, questions, and ambiguities.
                         `Finding 1 of N: <Plain Everyday Subtitle>`,
                         plain-English hazard overview with zero prose code
                         identifiers or backend systems jargon and zero fenced
-                        `text` ASCII diagrams on Pass 1, `Options` eyebrow, and
-                        2–3 flush-left numbered countermeasure options with
-                        `Recommended` on Option 1, indented one-sentence
+                        `text` ASCII diagrams, `Options` eyebrow, and 2–3
+                        flush-left numbered countermeasure options with
+                        `Recommended` on Option 1, optional indented short
                         summaries folding in operational impact and Option 1's
-                        rationale, and bold `Pros:` / `Cons:`—with zero
+                        rationale, and bold `Pros:` / `Cons:` (zero
                         `Implications:`, zero bottom `Recommendation:`, and zero
-                        `Safe to ignore for now:`, targeting `160-250` words of
-                        visible copy, `<= 300` words by default). Match
+                        `Safe to ignore for now:`, written as short as needed to
+                        plainly and adequately communicate, hard max `<= 300`
+                        words by default unless a safety caveat needs more).
+                        Match
                         `options` `1..K` directly in 1:1 order
                         (`"(Recommended) <Option 1 name>"`, `"<Option 2 name>"`,
                         ...; if reopening a prior decision is warranted, include
