@@ -234,6 +234,16 @@ run through the legacy `CDPRecorder` path unchanged.
     locators, Shadow DOM traversal, and TrustedTypes-safe
     `document.createElement` HUD injection (falling back to Playwright
     `record_video_dir` only when timelapse compression is disabled).
+-   **3D / WebGL Apps on GPU-Less Hosts:** Probe WebGL
+    (`Boolean(c.getContext('webgl2') || c.getContext('webgl'))`) before
+    recording 3D views. When WebGL is unavailable on a GPU-less Linux host,
+    launch or relaunch Chrome/Chromium with `--use-gl=angle
+    --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`
+    (in Chrome 159+, `enable-unsafe-swiftshader` is CLI-only and absent from
+    `chrome://flags`). When relaunching a shared CDP browser that uses a
+    persistent profile, check `http://127.0.0.1:<port>/json/list` for active
+    sibling tabs first, send `SIGTERM`, and wait for exit so `SingletonLock` is
+    released.
 -   **Video & Palette-GIF Encoding:** `ffmpeg` (`libx264`, `libvpx-vp9`,
     `palettegen`+`paletteuse`), `Pillow` (MIT/HPND, optional crop/annotation
     checks), and `gifsicle` (`gifsicle -O3 --lossy=80` to keep animated GIFs
