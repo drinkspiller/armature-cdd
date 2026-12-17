@@ -128,6 +128,16 @@ run through the legacy `CDPRecorder` path unchanged.
     `selector` shows the spotlight ring and attaches a directional pointer tail;
     omitting `selector` drops both ring and tail so stage-narrative Step Cards
     float in the bottom-center margin.
+-   **Real Hover Dispatch & Tooltip-Aware Spotlights:** `move_to()` dispatches a
+    real CDP `Input.dispatchMouseEvent("mouseMoved")` at the destination, and
+    `beat` waits `hover_delay_s` (default `0.45` s; override per step with
+    `"hover_delay_s"` or disable the dimming ring with `"spotlight": false`)
+    before measuring the spotlight and capturing frames so CSS `:hover` rules and
+    delayed JS tooltips render. Both the spotlight ring and coach/beat bubble
+    placement use `spotRectOf(selector)`, which expands the target rect to the
+    union of the target and any visible `[role="tooltip"]` (linked via
+    `aria-describedby` or within `48px` edge-to-edge) so hovered tooltips stay
+    undimmed and are never covered by the Beat Hint.
 -   **Copy Hygiene (Visible-on-Screen Plain Language):** Keep intro/scenario
     cards and callouts oriented on user goals and what is visibly happening on
     screen; avoid code identifiers (`snake_case`, `ALL_CAPS`, internal paths),
@@ -204,6 +214,12 @@ run through the legacy `CDPRecorder` path unchanged.
         yuv420p <out>.webm`
     -   **1080px 2-Pass Lanczos GIF:**
         `scale=1080:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`
+-   **Mandatory Keyframe Visual Inspection Gate (Before Upload):**
+    -   Before uploading or handing off any recording, extract representative
+        keyframes from each recorded scenario segment with `ffmpeg -nostdin -i
+        <segment>.mp4 -vf fps=0.4 <dir>/frame_%02d.png` and visually inspect
+        them to confirm expected UI states, hovered tooltips, spotlight bounds,
+        and non-overlapping callouts actually rendered on screen.
 -   **Pre-Upload Manual Inspection Gate (`ask_question`):**
     -   Always surface local preview paths first and ask for explicit user
         confirmation via `ask_question` that the recording is free of sensitive

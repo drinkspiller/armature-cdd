@@ -960,6 +960,75 @@ class ReelIntegrationTest(unittest.TestCase):
     finally:
       rec.close()
 
+  def test_beat_triggers_hover_tooltip_and_expands_spotlight(self):
+    """beat() dispatches real hover, encloses visible tooltip, and avoids overlap."""
+    rec = reel.ReelRecorder(
+        name="hover_tip",
+        out_dir=os.path.join(self.tmp, "hover_tip"),
+        width=1280,
+        height=720,
+    )
+    try:
+      rec.navigate(self.cur)
+      rec.eval_js(
+          "(() => {"
+          " const btn = document.createElement('button');"
+          " btn.id = 'tip-btn';"
+          " btn.textContent = 'Mode';"
+          " btn.setAttribute('aria-describedby', 'tip-box');"
+          " btn.style.cssText = 'position:fixed;left:120px;top:560px;"
+          "width:120px;height:36px;';"
+          " const tip = document.createElement('div');"
+          " tip.id = 'tip-box';"
+          " tip.setAttribute('role', 'tooltip');"
+          " tip.textContent = 'Mode: Fast. Click to change.';"
+          " tip.style.cssText = 'position:fixed;left:120px;top:522px;"
+          "padding:5px 8px;background:#362c2d;color:#fff;opacity:0;"
+          "visibility:hidden;pointer-events:none;white-space:nowrap;';"
+          " btn.addEventListener('pointerenter', () => {"
+          "   setTimeout(() => {"
+          "     tip.style.opacity = '1'; tip.style.visibility = 'visible';"
+          "   }, 120);"
+          " });"
+          " document.body.appendChild(btn);"
+          " document.body.appendChild(tip);"
+          "})()"
+      )
+      rec.beat(
+          "#tip-btn", "Mode tooltip stays inside the ring.", hover_delay_s=0.3
+      )
+      rects = rec.eval_js(
+          "(() => {"
+          " const r = (sel) => {"
+          "   const b = document.querySelector(sel).getBoundingClientRect();"
+          "   return {l:b.left,t:b.top,r:b.right,b:b.bottom};"
+          " };"
+          " return {"
+          "   tipVis: getComputedStyle(document.querySelector('#tip-box')).visibility,"
+          "   btn: r('#tip-btn'),"
+          "   tip: r('#tip-box'),"
+          "   spot: r('#armature-rec-spot'),"
+          "   beat: r('#armature-rec-beat'),"
+          " };"
+          "})()"
+      )
+      self.assertEqual(rects["tipVis"], "visible")
+      # Spotlight encloses both the button and its hovered tooltip.
+      self.assertLessEqual(rects["spot"]["l"], rects["btn"]["l"])
+      self.assertLessEqual(rects["spot"]["t"], rects["tip"]["t"])
+      self.assertGreaterEqual(rects["spot"]["r"], rects["tip"]["r"])
+      self.assertGreaterEqual(rects["spot"]["b"], rects["btn"]["b"])
+      # Beat hint does not overlap the visible tooltip.
+      overlaps = (
+          rects["beat"]["l"] < rects["tip"]["r"]
+          and rects["beat"]["r"] > rects["tip"]["l"]
+          and rects["beat"]["t"] < rects["tip"]["b"]
+          and rects["beat"]["b"] > rects["tip"]["t"]
+      )
+      self.assertFalse(overlaps, f"Beat overlapped tooltip: {rects}")
+    finally:
+      rec.close()
+
   def _write(self, spec):
     """Writes `spec` to a temp JSON file and returns its path."""
     path = os.path.join(self.tmp, "spec.json")

@@ -825,6 +825,52 @@ __TOP_LAYER_PROMOTER__
             width: r.width, height: r.height};
   };
 
+  const isVisibleTip = (tip) => {
+    if (!tip || root.contains(tip)) return false;
+    const tr = tip.getBoundingClientRect();
+    if (tr.width <= 0 || tr.height <= 0) return false;
+    const cs = getComputedStyle(tip);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' &&
+        parseFloat(cs.opacity || '1') > 0.05;
+  };
+
+  // Union of the target rect and any visible associated tooltip so the
+  // spotlight ring keeps hovered tooltips undimmed and coach/beat bubbles
+  // anchor outside the tooltip instead of covering it.
+  const spotRectOf = (sel) => {
+    const base = rectOf(sel);
+    if (!base) return null;
+    const el = document.querySelector(sel);
+    let left = base.left, top = base.top,
+        right = base.right, bottom = base.bottom;
+    const expand = (tr) => {
+      left = Math.min(left, tr.left);
+      top = Math.min(top, tr.top);
+      right = Math.max(right, tr.right);
+      bottom = Math.max(bottom, tr.bottom);
+    };
+    const linkedIds = ((el && el.getAttribute('aria-describedby')) || '')
+        .trim().split(' ').filter(Boolean);
+    const seen = new Set();
+    for (const id of linkedIds) {
+      const tip = document.getElementById(id);
+      if (tip && tip.getAttribute('role') === 'tooltip' && isVisibleTip(tip)) {
+        seen.add(tip);
+        expand(tip.getBoundingClientRect());
+      }
+    }
+    const maxGap = 48 * s();
+    for (const tip of document.querySelectorAll('[role="tooltip"]')) {
+      if (seen.has(tip) || !isVisibleTip(tip)) continue;
+      const tr = tip.getBoundingClientRect();
+      const dx = Math.max(0, tr.left - base.right, base.left - tr.right);
+      const dy = Math.max(0, tr.top - base.bottom, base.top - tr.bottom);
+      if (dx <= maxGap && dy <= maxGap) expand(tr);
+    }
+    return {left, top, right, bottom,
+            width: right - left, height: bottom - top};
+  };
+
   const positionTail = (tail, borderColor, side, r, bx, by, bw, bh, corner) => {
     if (!r || side === 'center' || side === 'overlap') {
       tail.style.display = 'none';
@@ -882,7 +928,7 @@ __TOP_LAYER_PROMOTER__
     const W = window.innerWidth, H = window.innerHeight, k = s();
     const gap = gapRef * k, m = L['coach.margin'] * k;
     const bw = bubble.offsetWidth, bh = bubble.offsetHeight;
-    const r = rectOf(sel);
+    const r = spotRectOf(sel);
     let left, top, side = 'center';
     if (!r) {
       left = (W - bw) / 2;
@@ -948,7 +994,7 @@ __TOP_LAYER_PROMOTER__
     },
     spot(sel) {
       promoteTopLayer();
-      const r = rectOf(sel);
+      const r = spotRectOf(sel);
       if (!r) { spot.style.display = 'none'; return null; }
       const p = L['spot.pad'] * s();
       spot.style.display = 'block';
@@ -1393,6 +1439,17 @@ class ReelRecorder(cdp.CDPRecorder):
           f"window.__armRec.cursor({self.cur_x:.1f}, {self.cur_y:.1f}, false)"
       )
       self.snap_frame(repeat=1)
+    # Dispatch a real CDP mouseMoved at the destination so CSS :hover states
+    # and pointerenter-driven tooltips activate on the live page.
+    self.call(
+        "Input.dispatchMouseEvent",
+        {
+            "type": "mouseMoved",
+            "x": float(x),
+            "y": float(y),
+            "pointerType": "mouse",
+        },
+    )
 
   def _hotspot(self, selector: str) -> tuple[float, float]:
     """Returns the click hotspot (55% / 55%) inside `selector`."""
@@ -1702,10 +1759,14 @@ class ReelRecorder(cdp.CDPRecorder):
       self.snap_frame(repeat=1)
       time.sleep(step / 2)
 
-  def show_beat(self, selector: str, text: str) -> dict[str, object]:
-    """Spotlights `selector` and shows a compact beat hint beside it."""
+  def show_beat(
+      self, selector: str, text: str, spotlight: bool = True
+  ) -> dict[str, object]:
+    """Spotlights `selector` (plus any visible tooltip) and shows a beat hint."""
     self.ensure_overlay()
-    self.eval_js(f"window.__armRec.spot({json.dumps(selector)})")
+    self.eval_js(
+        f"window.__armRec.spot({json.dumps(selector if spotlight else '')})"
+    )
     placement = self.eval_js(
         "window.__armRec.beat("
         + json.dumps({"selector": selector, "text": text})
@@ -1720,15 +1781,32 @@ class ReelRecorder(cdp.CDPRecorder):
       text: str,
       hold_seconds: float | None = None,
       travel: bool = True,
+      hover_delay_s: float = 0.45,
+      spotlight: bool = True,
   ) -> float:
     """Shows a compact tailed beat hint on `selector` for its reading time."""
     self.ensure_overlay()
     self.eval_js("window.__armRec.clearCoach()")
     x, y = self._hotspot(selector)
-    self.eval_js(f"window.__armRec.spot({json.dumps(selector)})")
+    if spotlight:
+      self.eval_js(f"window.__armRec.spot({json.dumps(selector)})")
+    else:
+      self.eval_js("window.__armRec.spot('')")
     if travel:
       self.move_to(x, y)
-    placement = self.show_beat(selector, text)
+    else:
+      self.call(
+          "Input.dispatchMouseEvent",
+          {
+              "type": "mouseMoved",
+              "x": float(x),
+              "y": float(y),
+              "pointerType": "mouse",
+          },
+      )
+    if hover_delay_s > 0:
+      time.sleep(hover_delay_s)
+    placement = self.show_beat(selector, text, spotlight=spotlight)
     computed = resolve_hold(beat_hold_seconds(text), hold_seconds)
     frames = self.hold_frames(computed)
     self._log(
@@ -2143,6 +2221,12 @@ def _run_variant(
           str(step["selector"]),
           str(step["text"]),
           step.get("hold_seconds"),
+          hover_delay_s=(
+              float(step["hover_delay_s"])
+              if step.get("hover_delay_s") is not None
+              else 0.45
+          ),
+          spotlight=bool(step.get("spotlight", True)),
       )
     elif action == "click":
       narration = (

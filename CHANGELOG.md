@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.1] - 2026-12-17
+
+### Fixed
+
+-   **Real hover dispatch and tooltip-aware screencast spotlights
+    (`skills/arm-review/scripts/instructional_reel.py`,
+    `skills/arm-review/scripts/test_instructional_reel.py`,
+    `skills/arm-review/references/screencast_adapter.md`):** `move_to()` now
+    dispatches CDP `Input.dispatchMouseEvent("mouseMoved")` at the destination,
+    and `beat()` waits `hover_delay_s` (default `0.45` s, plus optional
+    `spotlight: false`) before measuring the spotlight and capturing frames so
+    CSS `:hover` states and delayed tooltips render. Added `spotRectOf(sel)` so
+    the spotlight ring and coach/beat bubble placement expand to enclose visible
+    `[role="tooltip"]` elements (linked via `aria-describedby` or within `48px`
+    edge-to-edge) while keeping click/drag hotspots aimed at the target control.
+    Added a mandatory pre-upload `ffmpeg` keyframe visual inspection gate to
+    `screencast_adapter.md`.
+
 ## [0.45.0] - 2026-12-16
 
 ### Changed
