@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.2] - 2026-12-17
+
+### Changed
+
+-   **SwiftShader WebGL guidance for GPU-less Linux screencasts
+    (`skills/arm-review/references/screencast_adapter.md`):** Documented
+    probing WebGL before recording 3D views and launching or relaunching
+    Chrome/Chromium with `--use-gl=angle --use-angle=swiftshader
+    --enable-unsafe-swiftshader --ignore-gpu-blocklist` (noting
+    `enable-unsafe-swiftshader` is CLI-only in Chrome 159+), plus checking
+    active sibling tabs and waiting for `SingletonLock` release when restarting
+    a shared persistent-profile CDP browser.
+
 ## [0.45.1] - 2026-12-17
 
 ### Fixed
