@@ -85,6 +85,38 @@ host-neutral ladder first (with host-specific tooling in Section 4):
         via `attach_port=<port>`, and terminate that external Chrome process
         after encoding.
 
+### 2.2 Non-Interactive / Headless Mode (`--batch` / `--non-interactive`)
+
+Interactive prompts remain the default for `/arm-review`. Automated and headless
+runners can opt in with `--batch` or `--non-interactive` to prevent unattended
+hangs across the four `ask_question` pauses:
+
+<!-- mdformat off(prevent table wrapping) -->
+| Interactive Pause | Default Interactive Behavior | `--batch` / `--non-interactive` Behavior |
+| :--- | :--- | :--- |
+| **1. Review Mode Gate** (`SKILL.md` §2.1) | Prompt via `ask_question` when no mode flag is passed | Use supplied mode flag (`--both` maps to `--automated`; `--manual` / `--interactive` fail with a usage error; default is `--automated` if `--record` / `--screencast` is set, otherwise `--static --report-only`) |
+| **2. Server Startup / Prerequisite Gate** (§2 above) | Prompt before starting server or installing missing binaries | Run `check_recording_prerequisites`; use an already-running `localhost` server (or explicitly configured runner, tracking `spawned_server_pid`). Never auto-install packages unattended; fail closed with diagnostic output if binaries, server, or auth session are missing |
+| **3. Storyboard Approval** (`SKILL.md` §2.5) | Show `reel` recipe in chat and wait for `ask_question` confirmation | Run `instructional_reel.py --spec <recipe> --validate_only` (halt on validation `errors`), default all scenarios to current-only unless explicitly marked `compare`, log storyboard and copy-hygiene warnings, and capture directly |
+| **4. Pre-Upload Inspection Gate** (§3.6 below) | Show local previews and pause for confirmation before uploading | Default strictly to **`--local-only`**: keep `.mp4`/`.webm`/`.gif`/`.png`, extracted keyframes, and `<name>_frame_log.json` on local disk (`<track_dir>/recordings/` or scratch/`/tmp`). **Never** execute remote uploads unless explicitly configured and authorized |
+<!-- mdformat on -->
+
+-   **Recommended Batch Recorder Flags:** For faster, lower-disk unattended runs
+    pass `--formats mp4,gif --cleanup_scratch` (detailed in §3.6) to skip slow
+    VP9 `.webm` encoding and delete intermediate `*_frames/` PNG directories
+    after a successful encode while retaining segment `.mp4` clips.
+-   **Always-On Safety Invariants:** `--batch` / `--non-interactive` NEVER
+    relaxes `allow_prototype_harness=False` (live `localhost` server only),
+    `mask_sensitive_dom` secret/token masking, `readability_violations()`
+    verification, `spawned_server_pid` cleanup on exit/timeout, the Destructive
+    Safety Filter (`DROP`, `DELETE`, or shared-host mutations), or
+    legacy-boundary write firewalls.
+-   **On-Failure Behavior:** If `wait_for_js` times out, hits
+    `fatal_error_selector`, or encounters an interactive login wall with no
+    attached authenticated CDP session (`attach_port` / test-account adapter),
+    capture `<name>_diagnostic.png`, terminate `spawned_server_pid` if spawned,
+    record the failure in `review.md`, and exit cleanly instead of blocking on
+    `ask_question`.
+
 ## 3. Core Recording Mechanics (Instructional Reels, `ADR 0020`)
 
 v2 recordings use `scripts/instructional_reel.py` (`run_reel`, or
@@ -214,6 +246,25 @@ run through the legacy `CDPRecorder` path unchanged.
         yuv420p <out>.webm`
     -   **1080px 2-Pass Lanczos GIF:**
         `scale=1080:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`
+-   **Shared Recorder CLI Flags & Spec Options (`cdp_screencast_recorder.py` &
+    `instructional_reel.py`):**
+    -   `--validate_only`: Validate the recipe and shared options without
+        launching headless Chrome.
+    -   `--formats <list>` (spec key `formats`): Comma-separated subset of
+        `mp4,webm,gif` (default `mp4,webm,gif`). Omit `webm` (for example,
+        `--formats mp4,gif`) to skip slow VP9 `.webm` transcoding.
+    -   `--gif_fps <int>` (spec key `gif_fps`): GIF output frame rate (default
+        `10`, down from `15`, matching `PACING["fps.capture"]`).
+    -   `--webgl` / `--no-webgl` (spec key `webgl`): Enables ANGLE/SwiftShader
+        software WebGL flags (`--use-gl=angle`, `--use-angle=swiftshader`,
+        `--enable-unsafe-swiftshader`, `--ignore-gpu-blocklist`) by default on
+        standalone headless Chrome launches. Pass `--no-webgl` (or
+        `"webgl": false`) to disable GPU rendering with `--disable-gpu`.
+    -   `--cleanup_scratch` / `--no-cleanup_scratch` (spec key
+        `cleanup_scratch`): Opt-in cleanup that removes intermediate `*_frames/`
+        PNG directories after encoding succeeds while keeping staged segment
+        `.mp4` clips intact. Recommended with `--formats mp4,gif` for batch
+        runs.
 -   **Mandatory Keyframe Visual Inspection Gate (Before Upload):**
     -   Before uploading or handing off any recording, extract representative
         keyframes from each recorded scenario segment with `ffmpeg -nostdin -i
@@ -224,6 +275,9 @@ run through the legacy `CDPRecorder` path unchanged.
     -   Always surface local preview paths first and ask for explicit user
         confirmation via `ask_question` that the recording is free of sensitive
         data before executing any remote upload.
+    -   In `--batch` / `--non-interactive` mode (§2.2), skip this prompt and
+        stop after saving artifacts locally (`--local-only` default); never
+        upload unapproved media remotely unless explicitly configured.
 
 ## 4. Host Screencast & Media Publishing Stack
 
@@ -234,16 +288,19 @@ run through the legacy `CDPRecorder` path unchanged.
     locators, Shadow DOM traversal, and TrustedTypes-safe
     `document.createElement` HUD injection (falling back to Playwright
     `record_video_dir` only when timelapse compression is disabled).
--   **3D / WebGL Apps on GPU-Less Hosts:** Probe WebGL
-    (`Boolean(c.getContext('webgl2') || c.getContext('webgl'))`) before
-    recording 3D views. When WebGL is unavailable on a GPU-less Linux host,
-    launch or relaunch Chrome/Chromium with `--use-gl=angle
-    --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`
-    (in Chrome 159+, `enable-unsafe-swiftshader` is CLI-only and absent from
-    `chrome://flags`). When relaunching a shared CDP browser that uses a
-    persistent profile, check `http://127.0.0.1:<port>/json/list` for active
-    sibling tabs first, send `SIGTERM`, and wait for exit so `SingletonLock` is
-    released.
+-   **3D / WebGL Apps on GPU-Less Hosts:** Standalone headless runs of
+    `cdp_screencast_recorder.py` and `instructional_reel.py` enable
+    ANGLE/SwiftShader software WebGL by default (`--webgl`; pass `--no-webgl` to
+    opt out to `--disable-gpu`). When **attaching to an existing Chrome
+    instance** via `attach_port`, probe WebGL
+    (`Boolean(c.getContext('webgl2') || c.getContext('webgl'))`) first. When
+    WebGL is unavailable on a GPU-less Linux host, relaunch Chrome/Chromium with
+    `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
+    --ignore-gpu-blocklist` (in Chrome 159+, `enable-unsafe-swiftshader` is
+    CLI-only and absent from `chrome://flags`). When relaunching a shared CDP
+    browser that uses a persistent profile, check
+    `http://127.0.0.1:<port>/json/list` for active sibling tabs first, send
+    `SIGTERM`, and wait for exit so `SingletonLock` is released.
 -   **Video & Palette-GIF Encoding:** `ffmpeg` (`libx264`, `libvpx-vp9`,
     `palettegen`+`paletteuse`), `Pillow` (MIT/HPND, optional crop/annotation
     checks), and `gifsicle` (`gifsicle -O3 --lossy=80` to keep animated GIFs

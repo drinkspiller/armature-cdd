@@ -137,6 +137,12 @@ deliverables, synchronizing documentation, and managing track cleanup.
         `<!-- disableFinding(LINE_OVER_80) -->`, or missing track/ADR index
         links) and **auto-update them in-place immediately** without asking for
         permission.
+        When inserting lint or formatter suppression comments (such as
+        `<!-- markdownlint-disable ... -->` or `<!-- mdformat off(...) -->`)
+        into any file with YAML frontmatter (`spec.md`, `plan.md`, `SKILL.md`,
+        rule files), ALWAYS place the comment **below** the closing `---`
+        delimiter—never before the opening `---` on line 1—so `mdformat` and
+        YAML frontmatter parsers keep parsing the block intact.
     -   **Live `arm_status.md` Artifact Lockstep Sync (Mandatory):** Whenever
         `/arm-implement` auto-heals mechanical drift in `tracks.md` / `index.md`
         or transitions track status (`[ ]` $\to$ `[~]` $\to$ `[x]`) in a session
@@ -518,9 +524,11 @@ deliverables, synchronizing documentation, and managing track cleanup.
                 `skills/arm-review/references/review_loop_adapter.md` §5.4 (run
                 the Post-Fix Delta Self-Check on localized follow-up edits, run
                 the repository's configured Markdown formatter on every modified
-                `.md` file including `armature/*.md`, and confirm `tracks.md`,
-                `metadata.json`, and `active_context.md` status agreement in
-                Step 4).
+                `.md` file including `armature/*.md`, keep any lint or formatter
+                suppression comments **below** closing `---` YAML frontmatter
+                delimiters so frontmatter is never inverted, and confirm
+                `tracks.md`, `metadata.json`, and `active_context.md` status
+                agreement in Step 4).
         -   Apply repairs in `P0 -> P1 -> P2 -> P3` order while enforcing all
             **Four Repair Safety Circuit Breakers**: CB1
             `blocked_by_legacy_fence`, CB2 `deferred_spec_conflict`, CB3
@@ -580,7 +588,10 @@ synchronize documentation):
     -   Cross-reference newly introduced patterns or modifications against
         active ADRs in `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/`.
     -   If an architectural trade-off was formalized, capture or update the
-        relevant ADR.
+        relevant ADR. Before minting a new `NNNN-slug.md`, check **both** `adr/`
+        on disk and pending branches/open PRs touching `adr/`; use provisional
+        `DRAFT-<track_id>-<slug>.md` in parallel branches or worktrees and
+        re-verify `NNNN` uniqueness right before upload/promotion.
 3.  **Structured Synchronization Output (Always Print in Chat)**:
     -   Always print document synchronization progress in your visible chat
         markdown response using these exact headings in the same turn as file
@@ -685,8 +696,14 @@ Synchronization has been handled.
         -   Then invoke `ask_question` with `is_multi_select: true` to confirm:
             "The implementation established new architectural invariants. Record
             them as ADRs?"
-        -   For accepted items, draft
-            `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/NNNN-slug.md` and commit.
+        -   For accepted items, check **both** `adr/` on disk and pending
+            branches/open PRs touching `adr/` before claiming the next `NNNN`
+            number (or stage as provisional `DRAFT-<track_id>-<slug>.md` in
+            parallel branches or worktrees), draft
+            `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/NNNN-slug.md` (placing any
+            HTML lint/formatter suppression comments below any closing `---`
+            frontmatter delimiter), re-verify uniqueness right before upload,
+            and commit.
     -   *Zero-Candidate ADR Bypass:* If all decisions are already captured or
         local-only, skip the Step 5.1 ADR modal and advance directly to Step 5.2
         (while ensuring you still print the Step 4 markdown summary sections in
@@ -714,8 +731,10 @@ Synchronization has been handled.
         scenarios from
         `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/manual_testing/<domain>.md` with
         CLI setup/reset commands and walk the user through testing.
-    -   If **Upload / Push**: Execute formatting checks, verify `git status`,
-        and push via `git push`.
+    -   If **Upload / Push**: Execute formatting checks, verify no duplicate
+        `adr/NNNN-*.md` numbers exist against active `adr/` on disk and pending
+        branches/PRs (promoting any provisional `DRAFT-<track_id>-<slug>.md` at
+        this point), verify `git status`, and push via `git push`.
     -   If **Review**: Transition directly into `/arm-review`.
     -   If **Archive**: Move track folder to `{PROJECT_CONTEXT_DIR}/archive/`,
         remove from `tracks.md`, and commit.
@@ -759,3 +778,11 @@ Synchronization has been handled.
     feature flags, service/client IDs, runtime bootstrap config keys, storage
     buckets, log/telemetry scrubbing allowlists, verified file/line links, and
     repository code vs. external admin console setup).
+-   **ADR Numbering & Frontmatter Hygiene**: Before assigning `NNNN` to a new
+    ADR, verify uniqueness against **both** `adr/` on disk and pending
+    branches/PRs; stage as `DRAFT-<track_id>-<slug>.md` in parallel branches or
+    worktrees and re-verify right before upload/promotion. In any Markdown file
+    with YAML frontmatter (`spec.md`, `plan.md`, `SKILL.md`, rules), always keep
+    `---` on line 1 and place HTML lint/formatter suppression comments
+    (`<!-- markdownlint-disable ... -->`, `<!-- mdformat off(...) -->`)
+    **below** the closing `---` delimiter.
