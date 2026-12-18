@@ -588,10 +588,7 @@ synchronize documentation):
     -   Cross-reference newly introduced patterns or modifications against
         active ADRs in `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/`.
     -   If an architectural trade-off was formalized, capture or update the
-        relevant ADR. Before minting a new `NNNN-slug.md`, check **both** `adr/`
-        on disk and pending branches/open PRs touching `adr/`; use provisional
-        `DRAFT-<track_id>-<slug>.md` in parallel branches or worktrees and
-        re-verify `NNNN` uniqueness right before upload/promotion.
+        relevant ADR per `rules/armature_cdd_protocols.md` §10.
 3.  **Structured Synchronization Output (Always Print in Chat)**:
     -   Always print document synchronization progress in your visible chat
         markdown response using these exact headings in the same turn as file
@@ -696,14 +693,10 @@ Synchronization has been handled.
         -   Then invoke `ask_question` with `is_multi_select: true` to confirm:
             "The implementation established new architectural invariants. Record
             them as ADRs?"
-        -   For accepted items, check **both** `adr/` on disk and pending
-            branches/open PRs touching `adr/` before claiming the next `NNNN`
-            number (or stage as provisional `DRAFT-<track_id>-<slug>.md` in
-            parallel branches or worktrees), draft
-            `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/NNNN-slug.md` (placing any
-            HTML lint/formatter suppression comments below any closing `---`
-            frontmatter delimiter), re-verify uniqueness right before upload,
-            and commit.
+        -   For accepted items, draft
+            `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/NNNN-slug.md` (or
+            provisional `DRAFT-<track_id>-<slug>.md`) per
+            `rules/armature_cdd_protocols.md` §10 and commit.
     -   *Zero-Candidate ADR Bypass:* If all decisions are already captured or
         local-only, skip the Step 5.1 ADR modal and advance directly to Step 5.2
         (while ensuring you still print the Step 4 markdown summary sections in
@@ -732,9 +725,10 @@ Synchronization has been handled.
         `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/manual_testing/<domain>.md` with
         CLI setup/reset commands and walk the user through testing.
     -   If **Upload / Push**: Execute formatting checks, verify no duplicate
-        `adr/NNNN-*.md` numbers exist against active `adr/` on disk and pending
-        branches/PRs (promoting any provisional `DRAFT-<track_id>-<slug>.md` at
-        this point), verify `git status`, and push via `git push`.
+        `adr/NNNN-*.md` numbers exist per `rules/armature_cdd_protocols.md` §10
+        (promoting any provisional `DRAFT-<track_id>-<slug>.md`, rewriting its
+        H1 `# ADR NNNN:` heading and inbound links), verify `git status`, and
+        push via `git push`.
     -   If **Review**: Transition directly into `/arm-review`.
     -   If **Archive**: Move track folder to `{PROJECT_CONTEXT_DIR}/archive/`,
         remove from `tracks.md`, and commit.
@@ -778,11 +772,10 @@ Synchronization has been handled.
     feature flags, service/client IDs, runtime bootstrap config keys, storage
     buckets, log/telemetry scrubbing allowlists, verified file/line links, and
     repository code vs. external admin console setup).
--   **ADR Numbering & Frontmatter Hygiene**: Before assigning `NNNN` to a new
-    ADR, verify uniqueness against **both** `adr/` on disk and pending
-    branches/PRs; stage as `DRAFT-<track_id>-<slug>.md` in parallel branches or
-    worktrees and re-verify right before upload/promotion. In any Markdown file
-    with YAML frontmatter (`spec.md`, `plan.md`, `SKILL.md`, rules), always keep
-    `---` on line 1 and place HTML lint/formatter suppression comments
+-   **ADR Numbering & Frontmatter Hygiene**: Assign ADR numbers and promote
+    provisional `DRAFT-` files (rewriting the H1 heading and inbound links) per
+    `rules/armature_cdd_protocols.md` §10. In Markdown files with YAML
+    frontmatter (`spec.md`, `plan.md`, `SKILL.md`, rules), keep `---` on line 1
+    and place HTML lint/formatter suppression comments
     (`<!-- markdownlint-disable ... -->`, `<!-- mdformat off(...) -->`)
     **below** the closing `---` delimiter.

@@ -45,6 +45,7 @@ and this project adheres to
 -   **Opt-in non-interactive `/arm-review` mode and ADR/frontmatter guardrails
     (`skills/arm-review/SKILL.md`,
     `skills/arm-review/references/screencast_adapter.md`,
+    `rules/armature_cdd_protocols.md`, `skills/arm-drift/SKILL.md`,
     `skills/arm-new-track/SKILL.md`, `skills/arm-implement/SKILL.md`,
     `skills/arm-setup/assets/adr_template.md`):**
     -   Documented `--batch` / `--non-interactive` and `--local-only` across the

@@ -94,10 +94,10 @@ hangs across the four `ask_question` pauses:
 <!-- mdformat off(prevent table wrapping) -->
 | Interactive Pause | Default Interactive Behavior | `--batch` / `--non-interactive` Behavior |
 | :--- | :--- | :--- |
-| **1. Review Mode Gate** (`SKILL.md` §2.1) | Prompt via `ask_question` when no mode flag is passed | Use supplied mode flag (`--both` maps to `--automated`; `--manual` / `--interactive` fail with a usage error; default is `--automated` if `--record` / `--screencast` is set, otherwise `--static --report-only`) |
+| **1. Review Mode Gate** (`SKILL.md` §2.1) | Prompt via `ask_question` when no mode flag is passed | Use supplied mode flag (`--both` / `--comprehensive` map to `--automated`; `--manual` / `--interactive` fail with a usage error; default is `--automated` if `--record` / `--screencast` is set, otherwise `--static --report-only`) |
 | **2. Server Startup / Prerequisite Gate** (§2 above) | Prompt before starting server or installing missing binaries | Run `check_recording_prerequisites`; use an already-running `localhost` server (or explicitly configured runner, tracking `spawned_server_pid`). Never auto-install packages unattended; fail closed with diagnostic output if binaries, server, or auth session are missing |
 | **3. Storyboard Approval** (`SKILL.md` §2.5) | Show `reel` recipe in chat and wait for `ask_question` confirmation | Run `instructional_reel.py --spec <recipe> --validate_only` (halt on validation `errors`), default all scenarios to current-only unless explicitly marked `compare`, log storyboard and copy-hygiene warnings, and capture directly |
-| **4. Pre-Upload Inspection Gate** (§3.6 below) | Show local previews and pause for confirmation before uploading | Default strictly to **`--local-only`**: keep `.mp4`/`.webm`/`.gif`/`.png`, extracted keyframes, and `<name>_frame_log.json` on local disk (`<track_dir>/recordings/` or scratch/`/tmp`). **Never** execute remote uploads unless explicitly configured and authorized |
+| **4. Pre-Upload Inspection Gate** (§3.6 below) | Show local previews and pause for confirmation before uploading | Default strictly to **`--local-only`**: keep `.mp4`/`.webm`/`.gif`/`.png`, extracted keyframes, and `<name>_frame_log.json` on local disk (`<track_dir>/recordings/` or scratch/`/tmp`; see section 4). **Never** execute remote uploads unless explicitly configured and authorized |
 <!-- mdformat on -->
 
 -   **Recommended Batch Recorder Flags:** For faster, lower-disk unattended runs
@@ -250,9 +250,12 @@ run through the legacy `CDPRecorder` path unchanged.
     `instructional_reel.py`):**
     -   `--validate_only`: Validate the recipe and shared options without
         launching headless Chrome.
-    -   `--formats <list>` (spec key `formats`): Comma-separated subset of
-        `mp4,webm,gif` (default `mp4,webm,gif`). Omit `webm` (for example,
-        `--formats mp4,gif`) to skip slow VP9 `.webm` transcoding.
+    -   `--formats <list>` (spec key `formats`, JSON array such as
+        `["mp4", "gif"]`): Comma-separated CLI subset of `mp4,webm,gif`
+        (default `mp4,webm,gif`). Only the CLI flag splits on commas; JSON
+        recipes must pass an array (for example, `"formats": ["mp4", "gif"]`).
+        Omit `webm` (for example, `--formats mp4,gif`) to skip slow VP9 `.webm`
+        transcoding.
     -   `--gif_fps <int>` (spec key `gif_fps`): GIF output frame rate (default
         `10`, down from `15`, matching `PACING["fps.capture"]`).
     -   `--webgl` / `--no-webgl` (spec key `webgl`): Enables ANGLE/SwiftShader
