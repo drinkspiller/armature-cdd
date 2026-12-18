@@ -23,16 +23,47 @@ Implements the ADR 0019 `AttachedCDPRecorder` / `CDPRecorder` standard for
 
 import argparse
 import base64
+from collections.abc import Mapping, Sequence
 import hashlib
 import json
+import math
 import os
 import shutil
 import socket
 import struct
 import subprocess
+import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
+import warnings
+
+VALID_OUTPUT_FORMATS: tuple[str, ...] = ("mp4", "webm", "gif")
+DEFAULT_OUTPUT_FORMATS: tuple[str, ...] = ("mp4", "webm", "gif")
+DEFAULT_GIF_FPS = 10
+DEFAULT_CHROME_BIN = "/usr/bin/google-chrome"
+_DEFAULT_CHROME_CANDIDATES: tuple[str, ...] = (
+    DEFAULT_CHROME_BIN,
+    "google-chrome",
+    "chromium",
+    "chromium-browser",
+)
+DEFAULT_FFMPEG_STDERR_TAIL_CHARS = 2000
+
+V1_STEP_ACTIONS: tuple[str, ...] = (
+    "navigate",
+    "mask_secrets",
+    "caption",
+    "wait_for_js",
+    "highlight",
+    "eval",
+    "hold",
+    "move",
+    "click",
+    "drag",
+    "screenshot",
+)
 
 TOP_LAYER_PROMOTER_JS = r"""
   const createTopLayerPromoter = (root) => {
@@ -561,20 +592,41 @@ def find_free_port() -> int:
     return s.getsockname()[1]
 
 
+def is_live_http_url(url: str) -> bool:
+  """Returns True when `url` is a live `http://` or `https://` URL with host."""
+  parsed = urllib.parse.urlparse(url.strip())
+  scheme = (parsed.scheme or "").lower()
+  return scheme in ("http", "https") and bool(parsed.hostname)
+
+
 def resolve_chrome_binary(preferred: str | None = None) -> str | None:
-  """Resolves an executable Chrome or Chromium binary path."""
-  candidates: list[str] = []
+  """Resolves an executable Chrome or Chromium binary path.
+
+  Args:
+    preferred: Optional explicit path or command name. When non-empty, it must
+      resolve to an executable binary; no fallback to default system binaries is
+      performed. Pass `None` or `""` to probe default system candidates.
+
+  Returns:
+    Path to the resolved executable binary, or `None` when `preferred` is
+    omitted/empty and no default candidate is installed.
+
+  Raises:
+    FileNotFoundError: If `preferred` is explicitly provided and does not
+      resolve to an executable file.
+  """
   if preferred:
-    candidates.append(preferred)
-  for b in (
-      "/usr/bin/google-chrome",
-      "google-chrome",
-      "chromium",
-      "chromium-browser",
-  ):
-    if b not in candidates:
-      candidates.append(b)
-  for cand in candidates:
+    cand = preferred.strip()
+    if cand:
+      resolved = shutil.which(cand)
+      if resolved:
+        return resolved
+      if os.path.isfile(cand) and os.access(cand, os.X_OK):
+        return cand
+    raise FileNotFoundError(
+        f"Explicit chrome_bin not found or not executable: {preferred!r}"
+    )
+  for cand in _DEFAULT_CHROME_CANDIDATES:
     resolved = shutil.which(cand)
     if resolved:
       return resolved
@@ -641,6 +693,310 @@ def check_recording_prerequisites(
   }
 
 
+def build_chrome_launch_args(
+    chrome_bin: str,
+    port: int,
+    width: int,
+    height: int,
+    webgl: bool = True,
+) -> list[str]:
+  """Builds headless Chrome CLI flags for standalone CDP recording.
+
+  Args:
+    chrome_bin: Executable path to Chrome or Chromium.
+    port: Local remote debugging TCP port.
+    width: Initial browser viewport width in pixels.
+    height: Initial browser viewport height in pixels.
+    webgl: If True (default), enables ANGLE/SwiftShader software WebGL flags so
+      3D canvases render without a hardware GPU. If False, falls back to
+      `--disable-gpu`.
+
+  Returns:
+    Argument vector suitable for `subprocess.Popen`.
+  """
+  if webgl:
+    gpu_flags = [
+        "--use-gl=angle",
+        "--use-angle=swiftshader",
+        "--enable-unsafe-swiftshader",
+        "--ignore-gpu-blocklist",
+    ]
+  else:
+    gpu_flags = ["--disable-gpu"]
+  return [
+      chrome_bin,
+      "--headless=new",
+      "--no-sandbox",
+      *gpu_flags,
+      "--disable-dev-shm-usage",
+      "--password-store=basic",
+      f"--remote-debugging-port={port}",
+      f"--window-size={width},{height}",
+      "about:blank",
+  ]
+
+
+def _is_finite_number(value: object) -> bool:
+  """Returns True for finite int/float values (excluding bool)."""
+  return (
+      isinstance(value, (int, float))
+      and not isinstance(value, bool)
+      and math.isfinite(value)
+  )
+
+
+def _is_positive_int(value: object) -> bool:
+  """Returns True for positive `int` values (excluding bool)."""
+  return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def _validate_recording_name(name: object) -> str:
+  """Ensures recording `name` is a single safe filename component."""
+  if (
+      not isinstance(name, str)
+      or not name.strip()
+      or name in (".", "..")
+      or "/" in name
+      or "\\" in name
+      or "\x00" in name
+  ):
+    raise ValueError(
+        "Recording name must be a non-empty path component without separators"
+        f" (got {name!r})"
+    )
+  return name
+
+
+def normalize_formats(raw_formats: object) -> tuple[str, ...]:
+  """Validates and normalizes output format names, preserving order.
+
+  Args:
+    raw_formats: `None` (returns `DEFAULT_OUTPUT_FORMATS`) or a non-empty list
+      or tuple of format names (`mp4`, `webm`, `gif`).
+
+  Returns:
+    Deduplicated tuple of lower-cased output format names.
+
+  Raises:
+    ValueError: If `raw_formats` is empty, the wrong type, or contains an
+      unsupported format name.
+  """
+  if raw_formats is None:
+    return DEFAULT_OUTPUT_FORMATS
+  if not isinstance(raw_formats, (list, tuple)):
+    raise ValueError(
+        "formats must be a list of output formats (subset of "
+        f"{list(VALID_OUTPUT_FORMATS)!r}), got {type(raw_formats).__name__}"
+    )
+  if not raw_formats:
+    raise ValueError(
+        "formats must be a non-empty list (choose from "
+        f"{', '.join(VALID_OUTPUT_FORMATS)})"
+    )
+  normalized: list[str] = []
+  seen: set[str] = set()
+  for entry in raw_formats:
+    if not isinstance(entry, str) or not entry.strip():
+      raise ValueError(
+          f"formats entries must be non-empty strings, got {entry!r}"
+      )
+    fmt = entry.strip().lower()
+    if fmt not in VALID_OUTPUT_FORMATS:
+      raise ValueError(
+          f"Unsupported output format {entry!r}; valid formats are "
+          f"{list(VALID_OUTPUT_FORMATS)!r}"
+      )
+    if fmt not in seen:
+      seen.add(fmt)
+      normalized.append(fmt)
+  return tuple(normalized)
+
+
+def _split_formats_cli(raw: str) -> list[str]:
+  """Splits a comma-separated `--formats` CLI value into format tokens."""
+  return [part.strip().lower() for part in raw.split(",") if part.strip()]
+
+
+def parse_formats_arg(raw: str) -> list[str]:
+  """Parses and validates a comma-separated `--formats` CLI string."""
+  return list(normalize_formats(_split_formats_cli(raw)))
+
+
+def _tail_stderr(
+    stderr_text: str, max_chars: int = DEFAULT_FFMPEG_STDERR_TAIL_CHARS
+) -> str:
+  """Normalizes `ffmpeg` progress/error lines and returns the capped tail."""
+  if not stderr_text:
+    return ""
+  lines: list[str] = []
+  for raw_line in stderr_text.replace("\r\n", "\n").split("\n"):
+    if "\r" in raw_line:
+      parts = [part for part in raw_line.split("\r") if part.strip()]
+      raw_line = parts[-1] if parts else ""
+    stripped = raw_line.rstrip()
+    if stripped:
+      lines.append(stripped)
+  joined = "\n".join(lines)
+  if max_chars <= 0 or len(joined) <= max_chars:
+    return joined
+  prefix = "... [truncated] ...\n"
+  if max_chars <= len(prefix):
+    return joined[-max_chars:]
+  return prefix + joined[-(max_chars - len(prefix)) :]
+
+
+def run_ffmpeg(
+    cmd: Sequence[str],
+    context: str = "encode",
+    stderr_tail_chars: int = DEFAULT_FFMPEG_STDERR_TAIL_CHARS,
+) -> None:
+  """Runs an `ffmpeg` subprocess, raising `RuntimeError` with stderr on error.
+
+  Args:
+    cmd: Command vector starting with `ffmpeg`.
+    context: Short stage label included in failure messages.
+    stderr_tail_chars: Maximum trailing stderr characters kept on failure.
+
+  Raises:
+    RuntimeError: If `ffmpeg` exits with a non-zero return code.
+  """
+  args = list(cmd)
+  if (
+      args
+      and os.path.basename(args[0]) == "ffmpeg"
+      and "-hide_banner" not in args
+  ):
+    args.insert(1, "-hide_banner")
+  proc = subprocess.run(
+      args,
+      check=False,
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.PIPE,
+      text=True,
+      errors="replace",
+  )
+  if proc.returncode != 0:
+    raw_err: object = proc.stderr
+    if isinstance(raw_err, bytes):
+      stderr_text = raw_err.decode("utf-8", errors="replace")
+    else:
+      stderr_text = str(raw_err or "")
+    tail = _tail_stderr(stderr_text, max_chars=stderr_tail_chars)
+    if tail:
+      raise RuntimeError(
+          f"ffmpeg {context} failed (exit code {proc.returncode}):\n{tail}"
+      )
+    raise RuntimeError(
+        f"ffmpeg {context} failed (exit code {proc.returncode}; no stderr"
+        " captured)"
+    )
+
+
+def validate_common_spec_options(
+    spec: Mapping[str, object], errors: list[str]
+) -> None:
+  """Validates top-level recording options shared by v1 and v2 specs."""
+  if spec.get("name") is not None:
+    try:
+      _validate_recording_name(spec["name"])
+    except ValueError as exc:
+      errors.append(f"name: {exc}")
+  if spec.get("formats") is not None:
+    try:
+      normalize_formats(spec["formats"])
+    except ValueError as exc:
+      errors.append(f"formats: {exc}")
+  for path_key in ("out_dir", "scratch_dir", "chrome_bin"):
+    val = spec.get(path_key)
+    if val is not None and (not isinstance(val, str) or not val.strip()):
+      errors.append(f"{path_key} must be a non-empty string")
+  for int_key in ("width", "height", "fps", "gif_width", "gif_fps"):
+    val = spec.get(int_key)
+    if val is not None and not _is_positive_int(val):
+      errors.append(f"{int_key} must be a positive integer")
+  attach_port = spec.get("attach_port")
+  if attach_port is not None:
+    if (
+        not isinstance(attach_port, int)
+        or isinstance(attach_port, bool)
+        or not (1 <= attach_port <= 65535)
+    ):
+      errors.append("attach_port must be an integer in [1, 65535]")
+  for bool_key in ("webgl", "allow_prototype_harness", "cleanup_scratch"):
+    val = spec.get(bool_key)
+    if val is not None and not isinstance(val, bool):
+      errors.append(f"{bool_key} must be a boolean")
+  min_hold = spec.get("min_hold_sec")
+  if min_hold is not None and (
+      not _is_finite_number(min_hold) or float(min_hold) < 0.0
+  ):
+    errors.append("min_hold_sec must be a non-negative number")
+
+
+def add_common_cli_args(parser: argparse.ArgumentParser) -> None:
+  """Adds shared `--spec`, `--validate_only`, and recording option CLI flags."""
+  parser.add_argument(
+      "--spec", required=True, help="Path to JSON recording spec file."
+  )
+  parser.add_argument(
+      "--validate_only",
+      action="store_true",
+      help="Validate the recipe and exit without launching Chrome or ffmpeg.",
+  )
+  parser.add_argument(
+      "--formats",
+      default=None,
+      help=(
+          "Comma-separated output formats to encode (subset of mp4,webm,gif)."
+          " Overrides spec['formats'] (default: mp4,webm,gif)."
+      ),
+  )
+  parser.add_argument(
+      "--gif_fps",
+      type=int,
+      default=None,
+      help=(
+          "GIF output frame rate. Overrides spec['gif_fps']"
+          f" (default: {DEFAULT_GIF_FPS})."
+      ),
+  )
+  parser.add_argument(
+      "--cleanup_scratch",
+      action=argparse.BooleanOptionalAction,
+      default=None,
+      help=(
+          "Remove intermediate scratch PNG frame directories after successful"
+          " encode (use --no-cleanup_scratch to override spec)."
+      ),
+  )
+  parser.add_argument(
+      "--webgl",
+      action=argparse.BooleanOptionalAction,
+      default=None,
+      help=(
+          "Enable SwiftShader software WebGL flags for headless Chrome"
+          " (use --no-webgl to pass --disable-gpu)."
+      ),
+  )
+
+
+def apply_cli_overrides(
+    spec: Mapping[str, object], args: argparse.Namespace
+) -> dict[str, object]:
+  """Returns a shallow copy of `spec` with explicit CLI flag overrides."""
+  updated = dict(spec)
+  if getattr(args, "formats", None) is not None:
+    updated["formats"] = _split_formats_cli(str(args.formats))
+  if getattr(args, "gif_fps", None) is not None:
+    updated["gif_fps"] = args.gif_fps
+  if getattr(args, "cleanup_scratch", None) is not None:
+    updated["cleanup_scratch"] = args.cleanup_scratch
+  if getattr(args, "webgl", None) is not None:
+    updated["webgl"] = args.webgl
+  return updated
+
+
 class CDPRecorder:
   """Records live application interactions over CDP with TrustedTypes-safe overlays and variable-speed timelapse."""
 
@@ -654,16 +1010,18 @@ class CDPRecorder:
       fps: int = 10,
       min_hold_sec: float = 1.9,
       allow_prototype_harness: bool = False,
-      chrome_bin: str = "/usr/bin/google-chrome",
+      chrome_bin: str | None = None,
       attach_port: int | None = None,
+      webgl: bool = True,
   ):
-    self.name = name
+    self.name = _validate_recording_name(name)
     self.out_dir = os.path.abspath(out_dir)
     os.makedirs(self.out_dir, exist_ok=True)
     base_scratch = scratch_dir or os.path.join(
         self.out_dir, "scratch", "frames"
     )
-    self.frame_dir = os.path.join(base_scratch, name)
+    self.frame_dir = os.path.join(base_scratch, self.name)
+    self._initial_frame_dir = self.frame_dir
     if os.path.exists(self.frame_dir):
       shutil.rmtree(self.frame_dir)
     os.makedirs(self.frame_dir, exist_ok=True)
@@ -672,6 +1030,7 @@ class CDPRecorder:
     self.fps = fps
     self.min_hold_sec = min_hold_sec
     self.allow_prototype_harness = allow_prototype_harness
+    self.webgl = webgl
     self.frame_idx = 0
     self.attach_port = attach_port
     self.proc: subprocess.Popen[bytes] | None = None
@@ -684,22 +1043,15 @@ class CDPRecorder:
       resolved_chrome = resolve_chrome_binary(chrome_bin)
       if not resolved_chrome:
         raise FileNotFoundError(
-            f"No Chrome or Chromium binary found (checked {chrome_bin!r} and"
-            " PATH)"
+            "No Chrome or Chromium binary found (checked"
+            f" {_DEFAULT_CHROME_CANDIDATES!r} and PATH)"
         )
       self.port = find_free_port()
+      launch_args = build_chrome_launch_args(
+          resolved_chrome, self.port, width, height, webgl=webgl
+      )
       self.proc = subprocess.Popen(
-          [
-              resolved_chrome,
-              "--headless=new",
-              "--no-sandbox",
-              "--disable-gpu",
-              "--disable-dev-shm-usage",
-              "--password-store=basic",
-              f"--remote-debugging-port={self.port}",
-              f"--window-size={width},{height}",
-              "about:blank",
-          ],
+          launch_args,
           stdout=subprocess.DEVNULL,
           stderr=subprocess.DEVNULL,
       )
@@ -849,7 +1201,13 @@ class CDPRecorder:
       highlight_selector: str | None = None,
       position: str = "bottom",
   ) -> None:
-    """Updates the two-line explanatory overlay, optionally highlights a control, and holds at 1x."""
+    """DEPRECATED: Use instructional_reel.py (ADR 0020) for UI screencasts."""
+    warnings.warn(
+        "CDPRecorder.explain_and_hold() renders deprecated v1 dark-blue"
+        " overlays; use instructional_reel.py (ADR 0020) instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     self.set_caption(badge, title, subtitle, position=position)
     if highlight_selector is not None:
       self.highlight(highlight_selector)
@@ -1164,9 +1522,10 @@ class CDPRecorder:
   def encode_mp4(self, out_mp4: str | None = None) -> str:
     """Encodes the captured PNG frame sequence into an H.264 `.mp4` video."""
     target = out_mp4 or os.path.join(self.out_dir, f"{self.name}.mp4")
-    subprocess.run(
+    run_ffmpeg(
         [
             "ffmpeg",
+            "-hide_banner",
             "-nostdin",
             "-y",
             "-framerate",
@@ -1186,18 +1545,17 @@ class CDPRecorder:
             "+faststart",
             target,
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        context=f"mp4 encode ({os.path.basename(target)})",
     )
     return target
 
   def encode_webm(self, out_webm: str | None = None) -> str:
     """Encodes the captured PNG frame sequence into a VP9 `.webm` video."""
     target = out_webm or os.path.join(self.out_dir, f"{self.name}.webm")
-    subprocess.run(
+    run_ffmpeg(
         [
             "ffmpeg",
+            "-hide_banner",
             "-nostdin",
             "-y",
             "-framerate",
@@ -1219,29 +1577,31 @@ class CDPRecorder:
             "yuv420p",
             target,
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        context=f"webm encode ({os.path.basename(target)})",
     )
     return target
 
   def encode_gif(
-      self, out_gif: str | None = None, width: int = 1080, fps: int = 10
+      self,
+      out_gif: str | None = None,
+      width: int = 1080,
+      fps: int = DEFAULT_GIF_FPS,
   ) -> str:
     """Encodes the captured PNG frame sequence into a 2-pass Lanczos `.gif`."""
     target = out_gif or os.path.join(self.out_dir, f"{self.name}.gif")
     vf = (
-        f"scale={width}:-1:flags=lanczos,split[s0][s1];"
+        f"fps={fps},scale={width}:-1:flags=lanczos,split[s0][s1];"
         "[s0]palettegen=max_colors=128:stats_mode=diff[p];"
         "[s1][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
     )
-    subprocess.run(
+    run_ffmpeg(
         [
             "ffmpeg",
+            "-hide_banner",
             "-nostdin",
             "-y",
             "-framerate",
-            str(fps),
+            str(self.fps),
             "-i",
             os.path.join(self.frame_dir, "frame_%04d.png"),
             "-vf",
@@ -1250,11 +1610,28 @@ class CDPRecorder:
             "0",
             target,
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        context=f"gif encode ({os.path.basename(target)})",
     )
     return target
+
+  def cleanup_scratch_frames(self) -> list[str]:
+    """Removes intermediate scratch PNG frame directories for this recording.
+
+    Invoke only after all requested encodings finish cleanly so failed encodes
+    leave intermediate PNGs available for debugging or re-encoding.
+
+    Returns:
+      List of deleted directory paths.
+    """
+    removed: list[str] = []
+    candidates = [self.frame_dir]
+    if self._initial_frame_dir and self._initial_frame_dir not in candidates:
+      candidates.append(self._initial_frame_dir)
+    for frame_dir in candidates:
+      if frame_dir and os.path.isdir(frame_dir):
+        shutil.rmtree(frame_dir)
+        removed.append(frame_dir)
+    return removed
 
   def close(self) -> None:
     """Closes the CDP WebSocket and terminates any spawned Chrome process."""
@@ -1282,22 +1659,25 @@ def stitch_scenario_clips(
     out_webm: str | None = None,
     out_gif: str | None = None,
     gif_width: int = 1080,
-    fps: int = 10,
+    fps: int = DEFAULT_GIF_FPS,
 ) -> dict[str, str]:
-  """Concatenates per-scenario `.mp4` clips into a combined `.mp4`, `.webm`, and 2-pass Lanczos `.gif`."""
+  """Concatenates per-scenario `.mp4` clips into `.mp4` and optional `.webm`/`.gif`."""
   if not clip_paths:
     raise ValueError("clip_paths must contain at least one scenario clip")
   out_dir = os.path.dirname(os.path.abspath(out_mp4))
   os.makedirs(out_dir, exist_ok=True)
-  manifest_path = os.path.join(out_dir, "concat_list.txt")
+  manifest_fd, manifest_path = tempfile.mkstemp(
+      prefix=".concat_list_", suffix=".txt", dir=out_dir
+  )
   try:
-    with open(manifest_path, "w", encoding="utf-8") as f:
+    with os.fdopen(manifest_fd, "w", encoding="utf-8") as f:
       for p in clip_paths:
         escaped = os.path.abspath(p).replace("'", "'\\''")
         f.write(f"file '{escaped}'\n")
-    subprocess.run(
+    run_ffmpeg(
         [
             "ffmpeg",
+            "-hide_banner",
             "-nostdin",
             "-y",
             "-f",
@@ -1318,9 +1698,7 @@ def stitch_scenario_clips(
             "+faststart",
             out_mp4,
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        context=f"concat mp4 ({os.path.basename(out_mp4)})",
     )
   finally:
     if os.path.exists(manifest_path):
@@ -1330,9 +1708,10 @@ def stitch_scenario_clips(
         pass
   result = {"mp4": out_mp4}
   if out_webm:
-    subprocess.run(
+    run_ffmpeg(
         [
             "ffmpeg",
+            "-hide_banner",
             "-nostdin",
             "-y",
             "-i",
@@ -1351,9 +1730,7 @@ def stitch_scenario_clips(
             "yuv420p",
             out_webm,
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        context=f"webm transcode ({os.path.basename(out_webm)})",
     )
     result["webm"] = out_webm
   if out_gif:
@@ -1362,9 +1739,10 @@ def stitch_scenario_clips(
         "[s0]palettegen=max_colors=128:stats_mode=diff[p];"
         "[s1][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
     )
-    subprocess.run(
+    run_ffmpeg(
         [
             "ffmpeg",
+            "-hide_banner",
             "-nostdin",
             "-y",
             "-i",
@@ -1375,12 +1753,61 @@ def stitch_scenario_clips(
             "0",
             out_gif,
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        context=f"gif transcode ({os.path.basename(out_gif)})",
     )
     result["gif"] = out_gif
   return result
+
+
+def stitch_for_formats(
+    clip_paths: Sequence[str],
+    out_dir: str,
+    name: str,
+    formats: Sequence[str] | None = None,
+    gif_width: int = 1080,
+    gif_fps: int = DEFAULT_GIF_FPS,
+) -> dict[str, str | None]:
+  """Stitches `clip_paths` and keeps only the requested output `formats`."""
+  safe_name = _validate_recording_name(name)
+  selected = normalize_formats(formats)
+  fmt_set = set(selected)
+  want_mp4 = "mp4" in fmt_set
+  out_webm = (
+      os.path.join(out_dir, f"{safe_name}.webm") if "webm" in fmt_set else None
+  )
+  out_gif = (
+      os.path.join(out_dir, f"{safe_name}.gif") if "gif" in fmt_set else None
+  )
+  os.makedirs(out_dir, exist_ok=True)
+  tmp_mp4_path: str | None = None
+  if want_mp4:
+    out_mp4 = os.path.join(out_dir, f"{safe_name}.mp4")
+  else:
+    fd, tmp_mp4_path = tempfile.mkstemp(
+        prefix=f".{safe_name}_stitch_", suffix=".mp4", dir=out_dir
+    )
+    os.close(fd)
+    out_mp4 = tmp_mp4_path
+  try:
+    stitched = stitch_scenario_clips(
+        clip_paths=list(clip_paths),
+        out_mp4=out_mp4,
+        out_webm=out_webm,
+        out_gif=out_gif,
+        gif_width=gif_width,
+        fps=gif_fps,
+    )
+    return {
+        "mp4": stitched["mp4"] if want_mp4 else None,
+        "webm": stitched.get("webm"),
+        "gif": stitched.get("gif"),
+    }
+  finally:
+    if tmp_mp4_path and os.path.exists(tmp_mp4_path):
+      try:
+        os.remove(tmp_mp4_path)
+      except OSError:
+        pass
 
 
 def publish_oss_media(
@@ -1465,50 +1892,188 @@ def publish_oss_media(
   }
 
 
-def run_spec_file(spec_path: str) -> dict[str, object]:
-  """Executes a declarative JSON recording recipe and returns output paths."""
-  with open(spec_path, "r", encoding="utf-8") as f:
-    spec = json.load(f)
+def _import_instructional_reel():
+  """Lazily imports the sibling `instructional_reel` module."""
+  script_dir = os.path.dirname(os.path.abspath(__file__))
+  if script_dir not in sys.path:
+    sys.path.insert(0, script_dir)
+  import instructional_reel  # pylint: disable=g-import-not-at-top
+
+  return instructional_reel
+
+
+def validate_spec(spec: object) -> tuple[list[str], list[str]]:
+  """Validates a v1 or v2 (`reel`) JSON recording spec.
+
+  Args:
+    spec: Parsed JSON object describing a v1 recording, stitch job, or v2 reel.
+
+  Returns:
+    Tuple `(errors, warnings)` where `errors` lists fatal schema problems and
+    `warnings` lists non-fatal advisory checks.
+  """
+  if not isinstance(spec, dict):
+    return (["spec must be a JSON object"], [])
   if "reel" in spec:
     # v2 instructional reels (ADR 0020) live in a sibling module; imported
     # lazily to avoid a circular import.
-    import instructional_reel  # pylint: disable=g-import-not-at-top
+    return _import_instructional_reel().validate_reel_spec(spec)
+  errors: list[str] = []
+  warnings_list: list[str] = []
+  if spec.get("name") is None:
+    errors.append("name is required")
+  validate_common_spec_options(spec, errors)
+  raw_allow_proto = spec.get("allow_prototype_harness")
+  allow_proto = isinstance(raw_allow_proto, bool) and raw_allow_proto
+  scenario_clips = spec.get("scenario_clips")
+  steps = spec.get("steps")
+  has_clips = False
+  has_steps = False
+  if scenario_clips is not None:
+    if not isinstance(scenario_clips, list):
+      errors.append("scenario_clips must be a list of file paths")
+    else:
+      for i, clip in enumerate(scenario_clips):
+        if not isinstance(clip, str) or not clip.strip():
+          errors.append(
+              f"scenario_clips[{i}] must be a non-empty file path string"
+          )
+      has_clips = bool(scenario_clips)
+  if steps is not None:
+    if not isinstance(steps, list):
+      errors.append("steps must be a list of step objects")
+    else:
+      has_steps = bool(steps)
+      for i, step in enumerate(steps):
+        loc = f"steps[{i}]"
+        if not isinstance(step, dict):
+          errors.append(f"{loc} must be an object")
+          continue
+        action = step.get("action")
+        if action not in V1_STEP_ACTIONS:
+          errors.append(f"{loc}: unknown or missing action {action!r}")
+          continue
+        if action == "navigate":
+          url = step.get("url")
+          if not isinstance(url, str) or not url.strip():
+            errors.append(f"{loc}: navigate requires a non-empty url")
+          elif not allow_proto and not is_live_http_url(url):
+            errors.append(
+                f"{loc}: rejected synthetic URL {url!r} (set"
+                " allow_prototype_harness=true to allow non-http(s) URLs)"
+            )
+        elif action == "wait_for_js":
+          pred = step.get("predicate_js")
+          if not isinstance(pred, str) or not pred.strip():
+            errors.append(f"{loc}: wait_for_js requires predicate_js")
+        elif action == "eval":
+          expr = step.get("expression")
+          if not isinstance(expr, str) or not expr.strip():
+            errors.append(f"{loc}: eval requires expression")
+        elif action == "screenshot":
+          path = step.get("path")
+          if not isinstance(path, str) or not path.strip():
+            errors.append(f"{loc}: screenshot requires path")
+        elif action in ("move", "click"):
+          if "selector" in step:
+            sel = step.get("selector")
+            if not isinstance(sel, str) or not sel.strip():
+              errors.append(f"{loc}: {action} selector must be non-empty")
+          elif not (
+              _is_finite_number(step.get("x"))
+              and _is_finite_number(step.get("y"))
+          ):
+            errors.append(
+                f"{loc}: {action} requires selector or numeric x and y"
+            )
+        elif action == "drag":
+          for coord in ("x0", "y0", "x1", "y1"):
+            if not _is_finite_number(step.get(coord)):
+              errors.append(f"{loc}: drag requires numeric {coord}")
+  if not has_clips and not has_steps:
+    errors.append("v1 spec requires a non-empty 'steps' or 'scenario_clips'")
+  elif has_clips and has_steps:
+    warnings_list.append(
+        "both 'steps' and 'scenario_clips' are set; 'steps' will be recorded"
+        " and 'scenario_clips' will be ignored"
+    )
+  return (errors, warnings_list)
 
-    return instructional_reel.run_reel(spec)
-  out_dir = os.path.abspath(spec.get("out_dir", "/tmp/cdp_screencasts"))
+
+def run_spec(spec: dict[str, object]) -> dict[str, object]:
+  """Executes a declarative JSON recording recipe dict and returns outputs."""
+  if not isinstance(spec, dict):
+    raise ValueError("Invalid recording spec: top-level JSON must be an object")
+  if "reel" in spec:
+    # v2 instructional reels (ADR 0020) live in a sibling module; imported
+    # lazily to avoid a circular import.
+    return _import_instructional_reel().run_reel(spec)
+  errors, _ = validate_spec(spec)
+  if errors:
+    raise ValueError("Invalid recording spec:\n  " + "\n  ".join(errors))
+  raw_out_dir = spec.get("out_dir")
+  out_dir = os.path.abspath(
+      str(raw_out_dir) if raw_out_dir is not None else "/tmp/cdp_screencasts"
+  )
   os.makedirs(out_dir, exist_ok=True)
-  name = spec["name"]
-  fps = int(spec.get("fps", 10))
-  gif_width = int(spec.get("gif_width", 1080))
-  scenario_clips = spec.get("scenario_clips") or []
-  steps = spec.get("steps") or []
+  name = str(spec["name"])
+  raw_fps = spec.get("fps")
+  fps = 10 if raw_fps is None else int(raw_fps)
+  raw_gif_width = spec.get("gif_width")
+  gif_width = 1080 if raw_gif_width is None else int(raw_gif_width)
+  raw_gif_fps = spec.get("gif_fps")
+  gif_fps = DEFAULT_GIF_FPS if raw_gif_fps is None else int(raw_gif_fps)
+  formats = normalize_formats(spec.get("formats"))
+  scenario_clips = list(spec.get("scenario_clips") or [])
+  steps = list(spec.get("steps") or [])
   if scenario_clips and not steps:
-    stitched = stitch_scenario_clips(
-        clip_paths=list(scenario_clips),
-        out_mp4=os.path.join(out_dir, f"{name}.mp4"),
-        out_webm=os.path.join(out_dir, f"{name}.webm"),
-        out_gif=os.path.join(out_dir, f"{name}.gif"),
+    outputs = stitch_for_formats(
+        clip_paths=scenario_clips,
+        out_dir=out_dir,
+        name=name,
+        formats=formats,
         gif_width=gif_width,
-        fps=int(spec.get("gif_fps", fps)),
+        gif_fps=gif_fps,
     )
     return {
         "name": name,
-        "mp4": stitched["mp4"],
-        "webm": stitched["webm"],
-        "gif": stitched["gif"],
+        "mp4": outputs["mp4"],
+        "webm": outputs["webm"],
+        "gif": outputs["gif"],
+        "formats": list(formats),
+        "scratch_cleaned": False,
     }
+  raw_width = spec.get("width")
+  width = 1440 if raw_width is None else int(raw_width)
+  raw_height = spec.get("height")
+  height = 900 if raw_height is None else int(raw_height)
+  raw_min_hold = spec.get("min_hold_sec")
+  min_hold_sec = 1.9 if raw_min_hold is None else float(raw_min_hold)
+  raw_chrome_bin = spec.get("chrome_bin")
+  chrome_bin = str(raw_chrome_bin) if raw_chrome_bin is not None else None
+  raw_allow_proto = spec.get("allow_prototype_harness")
+  allow_prototype_harness = (
+      False if raw_allow_proto is None else bool(raw_allow_proto)
+  )
+  raw_webgl = spec.get("webgl")
+  webgl = True if raw_webgl is None else bool(raw_webgl)
+  raw_cleanup = spec.get("cleanup_scratch")
+  cleanup_scratch = False if raw_cleanup is None else bool(raw_cleanup)
   rec = CDPRecorder(
       name=name,
       out_dir=out_dir,
       scratch_dir=spec.get("scratch_dir"),
-      width=int(spec.get("width", 1440)),
-      height=int(spec.get("height", 900)),
+      width=width,
+      height=height,
       fps=fps,
-      min_hold_sec=float(spec.get("min_hold_sec", 1.9)),
+      min_hold_sec=min_hold_sec,
+      allow_prototype_harness=allow_prototype_harness,
+      chrome_bin=chrome_bin,
       attach_port=spec.get("attach_port"),
+      webgl=webgl,
   )
   try:
-    for step in spec.get("steps", []):
+    for step in steps:
       action = step.get("action")
       if action == "navigate":
         rec.navigate(step["url"], wait_sec=float(step.get("wait_sec", 1.1)))
@@ -1580,23 +2145,38 @@ def run_spec_file(spec_path: str) -> dict[str, object]:
         )
       elif action == "screenshot":
         rec.save_clean_screenshot(step["path"])
-    mp4_path = rec.encode_mp4()
-    webm_path = rec.encode_webm()
-    gif_path = rec.encode_gif(
-        width=int(spec.get("gif_width", 1080)),
-        fps=int(spec.get("gif_fps", 10)),
+    fmt_set = set(formats)
+    mp4_path = rec.encode_mp4() if "mp4" in fmt_set else None
+    webm_path = rec.encode_webm() if "webm" in fmt_set else None
+    gif_path = (
+        rec.encode_gif(width=gif_width, fps=gif_fps)
+        if "gif" in fmt_set
+        else None
     )
+    scratch_cleaned = False
+    if cleanup_scratch:
+      rec.cleanup_scratch_frames()
+      scratch_cleaned = True
     return {
-        "name": spec["name"],
+        "name": name,
         "mp4": mp4_path,
         "webm": webm_path,
         "gif": gif_path,
+        "formats": list(formats),
+        "scratch_cleaned": scratch_cleaned,
     }
   finally:
     rec.close()
 
 
-def main() -> None:
+def run_spec_file(spec_path: str) -> dict[str, object]:
+  """Executes a declarative JSON recording recipe file and returns outputs."""
+  with open(spec_path, "r", encoding="utf-8") as f:
+    spec = json.load(f)
+  return run_spec(spec)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
   """CLI entry point for declarative JSON screencast recording."""
   parser = argparse.ArgumentParser(
       description=(
@@ -1604,11 +2184,26 @@ def main() -> None:
           " overlays and variable-speed timelapse."
       )
   )
-  parser.add_argument(
-      "--spec", required=True, help="Path to JSON recording spec file."
-  )
-  args = parser.parse_args()
-  res = run_spec_file(args.spec)
+  add_common_cli_args(parser)
+  args = parser.parse_args(list(argv) if argv is not None else None)
+  with open(args.spec, "r", encoding="utf-8") as f:
+    raw_spec = json.load(f)
+  if not isinstance(raw_spec, dict):
+    if args.validate_only:
+      print(
+          json.dumps(
+              {"errors": ["spec must be a JSON object"], "warnings": []},
+              indent=2,
+          )
+      )
+      raise SystemExit(1)
+    raise ValueError("Invalid recording spec: top-level JSON must be an object")
+  spec = apply_cli_overrides(raw_spec, args)
+  if args.validate_only:
+    errors, warn_list = validate_spec(spec)
+    print(json.dumps({"errors": errors, "warnings": warn_list}, indent=2))
+    raise SystemExit(1 if errors else 0)
+  res = run_spec(spec)
   print(json.dumps(res, indent=2))
 
 

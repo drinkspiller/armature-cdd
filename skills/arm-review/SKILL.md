@@ -49,9 +49,22 @@ the developer through automated interactive manual testing across scenarios.
         `references/screencast_adapter.md`).
     -   `--no-record`: Explicitly skip automated screencast or screenshot
         capture prompts during Step 2.5.
+    -   `--batch` or `--non-interactive`: Opt-in headless/automated mode for CI,
+        scheduled runners, and unattended reviews. Skips the 4 interactive
+        `ask_question` pauses (Review Mode Gate, local server/prerequisite
+        startup prompt, storyboard approval gate, and pre-upload manual
+        inspection gate) and the Step 3.2 completion modal. Defaults to saving
+        all recordings locally (`--local-only`) without uploading unapproved
+        media unless remote publishing is explicitly configured. Interactive
+        mode remains the default whenever neither flag is passed.
+    -   `--local-only`: Save captured media and reports locally without invoking
+        remote upload tools (implicit default under `--batch` /
+        `--non-interactive`).
 2.  **Auto-detect Track:** Read `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/tracks.md`
     and look for an in-progress track (`[~]`).
-3.  If no track is specified or found, prompt the user for the track name.
+3.  If no track is specified or found, prompt the user for the track name (in
+    `--batch` / `--non-interactive` mode, exit with an explicit error instead of
+    calling `ask_question`).
 4.  **Stage 2 Empirical VCS Diff Classification (ADR 0009):** Before executing
     review or manual testing, inspect the actual VCS diff (`git status` /
     `git diff`) using the **Hybrid AST + Diff Classifier**:
@@ -109,7 +122,8 @@ the developer through automated interactive manual testing across scenarios.
             -   `"Explore alternative UI layouts in an isolated
                 <ArtifactDir>/scratch/ sandbox first"`
 6.  **Review Mode Gate:** Otherwise, if no mode flag was provided in the
-    arguments, present the review mode choice using `ask_question`:
+    arguments (and neither `--batch` nor `--non-interactive` is set), present
+    the review mode choice using `ask_question`:
     -   *Question:* "How would you like to review track '<track_name>'?"
     -   *Options:*
         -   `"(Recommended) Full Review: Check code and tests, then walk through
@@ -121,6 +135,14 @@ the developer through automated interactive manual testing across scenarios.
             through manual scenarios"`
         -   `"Code Audit only: Inspect diff, automated tests, style guides, and
             architecture records"`
+    -   *Headless Mode (`--batch` / `--non-interactive`):* Skip this pause
+        without invoking `ask_question`. Honor the explicit mode flag if passed
+        (`--automated` / `--screencast`, `--static`, `--report-only`); route
+        `--both` / `--comprehensive` to `--automated` (`Path C`), fail with a
+        clear usage error on `--manual` / `--interactive` (which require a human
+        walkthrough), and if no mode flag is supplied, run `--automated` when
+        `--record` is present or `--static --report-only` otherwise. See
+        `references/screencast_adapter.md` §2.2 for the full 4-gate contract.
 
 #### 2.2 Context Retrieval
 
@@ -341,6 +363,10 @@ Across each pass of the review loop, verify:
                 2.  `"Proceed to Step 2.5 Interactive Manual Testing anyway
                     (treat as false positive / tech debt)"`
                 3.  `"Stop after Code Audit and write review.md now"`
+            -   *Case A in `--batch` / `--non-interactive` mode:* Do **not**
+                block on `ask_question`; record all unapplied `S0`/`S1` findings
+                as `[BLOCKING]` entries in `review.md` and exit cleanly with a
+                failing status summary.
         -   **Case B — Zero Unapplied `S0`/`S1` Blockers Remain (Mandatory
             Same-Turn Transition Into Step 2.5):**
             If `0` unapplied `S0`/`S1` findings remain (even if non-blocking
@@ -886,6 +912,13 @@ capturing screencasts:
         Step 3 (`review.md` with `## Interactive Verification Log` and
         `## Recorded Verification Media`).
 
+5.  **Opt-In Non-Interactive / Batch Mode (`--batch` / `--non-interactive`):**
+    Interactive mode remains the default. When `--batch` or `--non-interactive`
+    is passed, follow the 4-gate contract, recommended flags
+    (`--formats mp4,gif --cleanup_scratch`), `--local-only` default, safety
+    invariants, and on-failure rules in `references/screencast_adapter.md` §2.2
+    (skipping `ask_question` pauses and the Step 3.2 completion modal).
+
 ### 3. Review & Resolution
 
 > [!IMPORTANT] **MANDATORY SINGLE-TURN ATOMIC REPORT & COMPLETION GATE INVARIANT
@@ -915,6 +948,8 @@ capturing screencasts:
 > 3.2:** Concurrently call the native `ask_question` tool in the **exact same
 > turn** alongside `write_to_file` to present the Step 3.2 Review Report
 > Completion Gate (even when `0` open findings remain after repair).
+> *(In `--batch` / `--non-interactive` mode, execute items 1 and 2 only and omit
+> item 3 / `ask_question`.)*
 
 #### 3.1 Report & Decision
 
@@ -983,7 +1018,10 @@ Use the following strict output format for `review.md`:
 
 #### 3.2 Resolution & Next Steps (Review Report Completion Gate)
 
-Use `ask_question` to present structured next steps:
+Use `ask_question` to present structured next steps *(skipped when `--batch` or
+`--non-interactive` is explicitly passed; in batch mode, write `review.md` with
+local paths and findings summary and end the run without remote uploads unless
+explicitly configured)*:
 
 1.  "Approve and proceed to track completion (/arm-implement Step 5)"
 2.  "Address findings and re-review"

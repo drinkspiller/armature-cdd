@@ -164,10 +164,22 @@ At in-flight trigger points (triggers 3–5), the agent follows this protocol:
     *   *Options*: `["Yes — draft an ADR", "Yes, but rephrase it", "No —
         track-specific only"]`
 3.  If accepted:
-    -   Find the next sequential number (e.g., `0003-slug.md`).
-    -   Draft the ADR following standard MADR format (`Status`, `Context`,
-        `Decision`, `Consequences`, `Confirmation`).
-    -   Save to `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/NNNN-slug.md`.
+    -   Check **both** `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/` on disk
+        (`max(NNNN) + 1`) **and** pending VCS work (active branches, worktrees,
+        stacked commits, and open pull requests touching `adr/`) before claiming
+        the next sequential number (e.g., `0003-slug.md`). In parallel branches
+        or isolated worktrees where another change may claim the next number
+        before merge, save provisionally as `DRAFT-<track_id>-<slug>.md` (for
+        example, `adr/DRAFT-dark-mode-theme-tokens.md`) and promote right before
+        PR creation/merge after re-verifying uniqueness.
+    -   Draft the ADR following standard MADR format (`Status`, `Date`, `Track`,
+        `## Context`, `## Decision`, `## Considered Options`, `## Consequences`,
+        `## Confirmation`).
+    -   Save to `{PROJECT_ROOT}/{PROJECT_CONTEXT_DIR}/adr/NNNN-slug.md` (or
+        `DRAFT-<track_id>-<slug>.md` if provisional). When promoting a
+        provisional `DRAFT-` ADR, rewrite both the `# ADR NNNN:` H1 heading and
+        any inbound links referencing the old `DRAFT-*.md` path (such as in
+        `index.md`, `spec.md`, and `plan.md`) alongside the rename.
 
 ## 11. Per-Directory Context Protocol
 

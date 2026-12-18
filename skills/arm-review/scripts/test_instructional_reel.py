@@ -2,19 +2,27 @@
 """Unit and integration tests for `instructional_reel.py` (ADR 0020)."""
 
 import base64
+import contextlib
 import functools
 import http.server
+import io
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
-import cdp_screencast_recorder
-import instructional_reel as reel
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+  sys.path.insert(0, _SCRIPT_DIR)
+
+import cdp_screencast_recorder  # pylint: disable=g-import-not-at-top
+import instructional_reel as reel  # pylint: disable=g-import-not-at-top
 
 FIXTURE_APP = """<!DOCTYPE html>
 <html>
@@ -300,6 +308,609 @@ class ValidationTest(unittest.TestCase):
     ]
     self.assertEqual(reel.coach_step_total(steps), 1)
 
+  def test_common_top_level_options_are_validated(self):
+    """Validates top-level recording options in `validate_reel_spec`."""
+    spec = self._base()
+    spec.update({
+        "name": "orders_walkthrough",
+        "formats": ["mp4", "gif"],
+        "gif_fps": 10,
+        "webgl": False,
+        "cleanup_scratch": True,
+        "allow_prototype_harness": True,
+        "chrome_bin": "/opt/custom/chrome",
+    })
+    errors, warnings = reel.validate_reel_spec(spec)
+    self.assertEqual(errors, [])
+    self.assertEqual(warnings, [])
+
+    bad = self._base()
+    bad.update({
+        "name": "../bad",
+        "formats": ["mp4", "avi"],
+        "gif_fps": True,
+        "webgl": "false",
+        "cleanup_scratch": 1,
+        "allow_prototype_harness": "yes",
+        "chrome_bin": "   ",
+    })
+    bad_errors, _ = reel.validate_reel_spec(bad)
+    joined = "\n".join(bad_errors)
+    self.assertIn("name:", joined)
+    self.assertIn("Unsupported output format", joined)
+    self.assertIn("gif_fps must be a positive integer", joined)
+    self.assertIn("webgl must be a boolean", joined)
+    self.assertIn("cleanup_scratch must be a boolean", joined)
+    self.assertIn("allow_prototype_harness must be a boolean", joined)
+    self.assertIn("chrome_bin must be a non-empty string", joined)
+
+    non_dict_errors, _ = reel.validate_reel_spec(["not-a-dict"])
+    self.assertEqual(non_dict_errors, ["spec must be a JSON object"])
+
+  def test_drag_and_record_realtime_validation_hermetic(self):
+    """Validates drag and record_realtime schemas without needing Chrome."""
+    spec = self._base()
+    spec["reel"]["scenarios"][0]["steps"] = [
+        {
+            "action": "drag",
+            "selector": "#handle",
+            "dx": 80,
+            "dy": -40,
+            "duration_s": 0.6,
+            "beat": "Dragging the handle",
+            "narrate": {"text": "The shape updates live."},
+        },
+        {
+            "action": "record_realtime",
+            "duration_s": 1.2,
+            "label": "Live playback",
+            "selector": "#stage",
+        },
+    ]
+    errors, warnings = reel.validate_reel_spec(spec)
+    self.assertEqual(errors, [])
+    self.assertEqual(warnings, [])
+
+  def test_synthetic_urls_blocked_unless_allow_prototype_harness(self):
+    """Rejects file://, data:, and about: URLs during validation by default."""
+    current_spec = self._base()
+    current_spec["reel"]["scenarios"][0]["url"] = "file:///tmp/mock.html"
+    current_spec["reel"]["scenarios"][0]["steps"] = [
+        {"action": "navigate", "url": "about:blank"},
+        {"action": "narrate", "text": "Inspect page."},
+    ]
+    errs, _ = reel.validate_reel_spec(current_spec)
+    self.assertTrue(
+        any("reel.scenarios[0].url" in e and "file://" in e for e in errs),
+        errs,
+    )
+    self.assertTrue(
+        any(
+            "reel.scenarios[0].steps[0].url" in e and "about:blank" in e
+            for e in errs
+        ),
+        errs,
+    )
+
+    # Non-boolean truthy value must not bypass the synthetic URL check.
+    bad_flag = self._base()
+    bad_flag["allow_prototype_harness"] = "true"
+    bad_flag["reel"]["scenarios"][0]["url"] = "file:///tmp/mock.html"
+    bad_flag_errs, _ = reel.validate_reel_spec(bad_flag)
+    self.assertTrue(any("must be a boolean" in e for e in bad_flag_errs))
+    self.assertTrue(any("rejected synthetic URL" in e for e in bad_flag_errs))
+
+    # Compare variants check both before and after URLs plus nested navigate.
+    cmp_spec = self._base()
+    del cmp_spec["reel"]["scenarios"][0]["url"]
+    cmp_spec["reel"]["scenarios"][0]["compare"] = {
+        "before": {
+            "url": "FILE:///tmp/before.html",
+            "steps": [{"action": "navigate", "url": "javascript:void(0)"}],
+        },
+        "after": {
+            "url": "data:text/html,<h1>after</h1>",
+            "steps": [{"action": "narrate", "text": "Done."}],
+        },
+        "takeaway": "Shows difference.",
+    }
+    cmp_errs, _ = reel.validate_reel_spec(cmp_spec)
+    self.assertEqual(len(cmp_errs), 3, cmp_errs)
+
+    # Opting in via allow_prototype_harness=True allows both forms cleanly.
+    current_spec["allow_prototype_harness"] = True
+    self.assertEqual(reel.validate_reel_spec(current_spec)[0], [])
+    cmp_spec["allow_prototype_harness"] = True
+    self.assertEqual(reel.validate_reel_spec(cmp_spec)[0], [])
+
+    # Both CLI entry points reject file:// v2 reels under --validate_only.
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      path = os.path.join(tmp_dir, "file_reel.json")
+      blocked_spec = self._base()
+      blocked_spec["reel"]["scenarios"][0]["url"] = "file:///tmp/mock.html"
+      with open(path, "w", encoding="utf-8") as f:
+        json.dump(blocked_spec, f)
+      for entry_fn in (reel.main, cdp_screencast_recorder.main):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+          with self.assertRaises(SystemExit) as ctx:
+            entry_fn(["--spec", path, "--validate_only"])
+        self.assertEqual(ctx.exception.code, 1)
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(
+            any("rejected synthetic URL" in e for e in payload["errors"]),
+            payload,
+        )
+
+  def test_beat_and_narrate_hold_seconds_validation(self):
+    """Rejects non-numeric, boolean, negative, or non-finite hold_seconds."""
+    ok_spec = self._base()
+    ok_spec["reel"]["scenarios"][0]["steps"] = [
+        {
+            "action": "beat",
+            "selector": "#a",
+            "text": "Opening...",
+            "hold_seconds": 1.5,
+            "hover_delay_s": 0.25,
+        },
+        {
+            "action": "click",
+            "selector": "#b",
+            "beat": {"text": "Clicking...", "hold_seconds": 0},
+            "narrate": {"text": "Updated count.", "hold_seconds": 3.0},
+        },
+        {"action": "narrate", "text": "Done.", "hold_seconds": None},
+    ]
+    self.assertEqual(reel.validate_reel_spec(ok_spec)[0], [])
+
+    bad_spec = self._base()
+    bad_spec["reel"]["scenarios"][0]["steps"] = [
+        {
+            "action": "beat",
+            "selector": "#a",
+            "text": "Opening...",
+            "hold_seconds": "two",
+            "hover_delay_s": -0.5,
+        },
+        {
+            "action": "click",
+            "selector": "#b",
+            "beat": {"text": "Clicking...", "hold_seconds": True},
+            "narrate": {"text": "Done.", "hold_seconds": float("nan")},
+        },
+        {"action": "narrate", "text": "Step.", "hold_seconds": False},
+    ]
+    errs, _ = reel.validate_reel_spec(bad_spec)
+    self.assertEqual(len(errs), 5, errs)
+    for e in errs:
+      self.assertIn("must be a non-negative finite number", e)
+
+
+class RunReelHermeticTest(unittest.TestCase):
+  """Mocked unit tests covering run_reel orchestration, CLI, and cleanup."""
+
+  def _spec(self, out_dir: str, **overrides: object) -> dict[str, object]:
+    """Returns a minimal v2 reel spec writing outputs into `out_dir`."""
+    base: dict[str, object] = {
+        "name": "orders_reel",
+        "out_dir": out_dir,
+        "reel": {
+            "title": "Filtering orders",
+            "summary": "Check the filter toggle.",
+            "scenarios": [{
+                "id": "filter",
+                "title": "Filter list",
+                "goal": "Narrow the list to pending orders.",
+                "watch_for": "row count.",
+                "url": "http://127.0.0.1:1/",
+                "steps": [{"action": "narrate", "text": "Here is the list."}],
+            }],
+            "outro": {"items": ["Filter works"]},
+        },
+    }
+    base.update(overrides)
+    return base
+
+  def _make_fake_recorder_cls(
+      self,
+      out_dir: str,
+      init_calls: list[dict[str, object]],
+      *,
+      inject_violation: bool = False,
+  ):
+    """Builds a lightweight `ReelRecorder` double for hermetic tests."""
+
+    class _FakeReelRecorder:
+      """In-memory test double recording frame logs and segment directories."""
+
+      def __init__(self, **kwargs):
+        init_calls.append(dict(kwargs))
+        self.name = kwargs["name"]
+        self.fps = kwargs["fps"]
+        base_scratch = kwargs.get("scratch_dir") or os.path.join(
+            out_dir, "scratch", "frames"
+        )
+        self._initial_frame_dir = os.path.join(base_scratch, self.name)
+        os.makedirs(self._initial_frame_dir, exist_ok=True)
+        self.segment_root = os.path.join(base_scratch, f"{self.name}_segments")
+        os.makedirs(self.segment_root, exist_ok=True)
+        self._segment_frame_dirs: list[str] = []
+        self.segments: list[str] = []
+        self.frame_log: list[dict[str, object]] = []
+        self.scenario_id: str | None = None
+        self._count = 0
+        self._label = ""
+        self.closed = False
+
+      def begin_segment(self, label: str) -> None:
+        self._count += 1
+        self._label = label
+        frame_dir = os.path.join(
+            self.segment_root, f"{self._count:02d}_{label}_frames"
+        )
+        os.makedirs(frame_dir, exist_ok=True)
+        with open(os.path.join(frame_dir, "frame_0000.png"), "wb") as f:
+          f.write(b"png")
+        self._segment_frame_dirs.append(frame_dir)
+
+      def render_card(self, card, computed, fade_in, fade_out, kind) -> None:
+        del card, fade_in, fade_out
+        readable = (
+            0.5 if (inject_violation and self._label == "intro") else computed
+        )
+        self.frame_log.append({
+            "segment": self._label,
+            "kind": kind,
+            "text": "Card text",
+            "computed_hold_s": computed,
+            "held_s": readable,
+            "readable_s": readable,
+            "scenario_id": self.scenario_id,
+        })
+
+      def end_segment(self, fade_in: float, fade_out: float) -> str:
+        del fade_in, fade_out
+        seg = os.path.join(
+            self.segment_root, f"{self._count:02d}_{self._label}.mp4"
+        )
+        with open(seg, "wb") as f:
+          f.write(b"mp4")
+        self.segments.append(seg)
+        return seg
+
+      def open_fresh_tab(self) -> None:
+        pass
+
+      def navigate(self, url: str) -> None:
+        del url
+
+      def hold_frames(self, seconds: float) -> int:
+        del seconds
+        return 1
+
+      def narrate(self, *args, **kwargs) -> float:
+        del args, kwargs
+        return 2.0
+
+      def clean_png(self) -> bytes:
+        return b"png"
+
+      def cleanup_scratch_frames(self) -> list[str]:
+        removed = []
+        for frame_dir in list(self._segment_frame_dirs) + [
+            self._initial_frame_dir
+        ]:
+          if os.path.isdir(frame_dir):
+            shutil.rmtree(frame_dir)
+            removed.append(frame_dir)
+        return removed
+
+      def close(self) -> None:
+        self.closed = True
+
+    return _FakeReelRecorder
+
+  def test_run_reel_forwards_options_uses_gif_fps_10_and_skips_webm(self):
+    """Forwards recorder options, defaults gif_fps=10, and skips webm."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      init_calls: list[dict[str, object]] = []
+      stitch_calls: list[dict[str, object]] = []
+      fake_cls = self._make_fake_recorder_cls(tmp_dir, init_calls)
+
+      def _fake_stitch(
+          clip_paths,
+          out_mp4,
+          out_webm=None,
+          out_gif=None,
+          gif_width=1080,
+          fps=10,
+      ):
+        stitch_calls.append({
+            "clip_paths": list(clip_paths),
+            "out_mp4": out_mp4,
+            "out_webm": out_webm,
+            "out_gif": out_gif,
+            "gif_width": gif_width,
+            "fps": fps,
+        })
+        res = {"mp4": out_mp4}
+        if out_webm:
+          res["webm"] = out_webm
+        if out_gif:
+          res["gif"] = out_gif
+        return res
+
+      spec = self._spec(
+          tmp_dir,
+          chrome_bin="/opt/custom/chrome",
+          allow_prototype_harness=True,
+          webgl=False,
+          formats=["mp4", "gif"],
+          cleanup_scratch=True,
+      )
+      with (
+          mock.patch.object(reel, "ReelRecorder", fake_cls),
+          mock.patch.object(
+              cdp_screencast_recorder,
+              "stitch_scenario_clips",
+              side_effect=_fake_stitch,
+          ),
+      ):
+        res = reel.run_reel(spec)
+
+      self.assertEqual(init_calls[0]["chrome_bin"], "/opt/custom/chrome")
+      self.assertTrue(init_calls[0]["allow_prototype_harness"])
+      self.assertFalse(init_calls[0]["webgl"])
+      self.assertEqual(stitch_calls[0]["fps"], 10)
+      self.assertIsNone(stitch_calls[0]["out_webm"])
+      self.assertIsNotNone(stitch_calls[0]["out_gif"])
+      self.assertIsNone(res["webm"])
+      self.assertEqual(res["formats"], ["mp4", "gif"])
+      self.assertEqual(res["readability_violations"], [])
+      self.assertEqual(res["warnings"], [])
+      self.assertTrue(res["scratch_cleaned"])
+      with open(res["frame_log"], encoding="utf-8") as f:
+        entries = json.load(f)["entries"]
+      by_seg = {entry["segment"]: entry for entry in entries}
+      self.assertIsNone(by_seg["intro"]["scenario_id"])
+      self.assertEqual(by_seg["s1_card"]["scenario_id"], "filter")
+      self.assertIsNone(by_seg["outro"]["scenario_id"])
+      # Segment PNG frame directories are removed, but segment .mp4s remain.
+      seg_root = os.path.join(
+          tmp_dir, "scratch", "frames", "orders_reel_segments"
+      )
+      self.assertTrue(all(os.path.exists(s) for s in res["segments"]))
+      leftover_dirs = [
+          entry for entry in os.listdir(seg_root) if entry.endswith("_frames")
+      ]
+      self.assertEqual(leftover_dirs, [])
+
+      # Default gif_fps can still be overridden explicitly.
+      explicit_spec = self._spec(tmp_dir, name="custom_fps", gif_fps=12)
+      with (
+          mock.patch.object(reel, "ReelRecorder", fake_cls),
+          mock.patch.object(
+              cdp_screencast_recorder,
+              "stitch_scenario_clips",
+              side_effect=_fake_stitch,
+          ),
+      ):
+        res2 = reel.run_reel(explicit_spec)
+      self.assertEqual(stitch_calls[1]["fps"], 12)
+      self.assertIsNone(init_calls[1]["chrome_bin"])
+      self.assertIsNotNone(stitch_calls[1]["out_webm"])
+      self.assertEqual(res2["formats"], ["mp4", "webm", "gif"])
+      self.assertFalse(res2["scratch_cleaned"])
+      seg_root2 = os.path.join(
+          tmp_dir, "scratch", "frames", "custom_fps_segments"
+      )
+      kept_dirs = [
+          entry for entry in os.listdir(seg_root2) if entry.endswith("_frames")
+      ]
+      self.assertTrue(kept_dirs)
+
+  def test_run_reel_surfaces_readability_violations_in_result_and_warnings(
+      self,
+  ):
+    """Includes readability violations in both returned JSON and warnings."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      init_calls: list[dict[str, object]] = []
+      fake_cls = self._make_fake_recorder_cls(
+          tmp_dir, init_calls, inject_violation=True
+      )
+      with (
+          mock.patch.object(reel, "ReelRecorder", fake_cls),
+          mock.patch.object(
+              cdp_screencast_recorder,
+              "stitch_scenario_clips",
+              return_value={
+                  "mp4": os.path.join(tmp_dir, "orders_reel.mp4"),
+                  "webm": os.path.join(tmp_dir, "orders_reel.webm"),
+                  "gif": os.path.join(tmp_dir, "orders_reel.gif"),
+              },
+          ),
+      ):
+        res = reel.run_reel(self._spec(tmp_dir))
+
+      self.assertEqual(len(res["readability_violations"]), 1)
+      self.assertIn("intro", res["readability_violations"][0])
+      self.assertTrue(
+          any(
+              w.startswith("readability: ") and "intro" in w
+              for w in res["warnings"]
+          ),
+          res["warnings"],
+      )
+      with open(res["frame_log"], encoding="utf-8") as f:
+        frame_log_payload = json.load(f)
+      self.assertEqual(
+          frame_log_payload["readability_violations"],
+          res["readability_violations"],
+      )
+      self.assertEqual(frame_log_payload["warnings"], res["warnings"])
+
+  def test_run_reel_preserves_scratch_pngs_on_encode_failure(self):
+    """Keeps intermediate frame PNG directories when stitching fails."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      init_calls: list[dict[str, object]] = []
+      fake_cls = self._make_fake_recorder_cls(tmp_dir, init_calls)
+      spec = self._spec(tmp_dir, cleanup_scratch=True)
+      with (
+          mock.patch.object(reel, "ReelRecorder", fake_cls),
+          mock.patch.object(
+              cdp_screencast_recorder,
+              "stitch_scenario_clips",
+              side_effect=RuntimeError("ffmpeg concat failed: broken pipe"),
+          ),
+      ):
+        with self.assertRaisesRegex(RuntimeError, "broken pipe"):
+          reel.run_reel(spec)
+      seg_root = os.path.join(
+          tmp_dir, "scratch", "frames", "orders_reel_segments"
+      )
+      kept_dirs = [
+          entry for entry in os.listdir(seg_root) if entry.endswith("_frames")
+      ]
+      self.assertTrue(kept_dirs)
+
+  def test_end_segment_surfaces_ffmpeg_stderr(self):
+    """Raises RuntimeError with the captured ffmpeg stderr tail on failure."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      with (
+          mock.patch.object(
+              cdp_screencast_recorder,
+              "resolve_chrome_binary",
+              return_value="/usr/bin/google-chrome",
+          ),
+          mock.patch.object(
+              cdp_screencast_recorder, "find_free_port", return_value=9443
+          ),
+          mock.patch.object(cdp_screencast_recorder.subprocess, "Popen"),
+          mock.patch.object(reel.ReelRecorder, "_connect", return_value=None),
+      ):
+        rec = reel.ReelRecorder(name="seg_err", out_dir=tmp_dir)
+      try:
+        rec.begin_segment("intro")
+        rec.frame_idx = 10
+        fail_proc = subprocess.CompletedProcess(
+            args=["ffmpeg"],
+            returncode=1,
+            stdout=None,
+            stderr="libx264 error: height not divisible by 2\n",
+        )
+        with mock.patch.object(
+            cdp_screencast_recorder.subprocess, "run", return_value=fail_proc
+        ):
+          with self.assertRaises(RuntimeError) as ctx:
+            rec.end_segment(0.35, 0.4)
+        self.assertIn("segment 'intro' encode", str(ctx.exception))
+        self.assertIn("height not divisible by 2", str(ctx.exception))
+      finally:
+        rec.proc = None
+
+  def test_real_cleanup_scratch_frames_preserves_segment_mp4s(self):
+    """ReelRecorder.cleanup_scratch_frames deletes frame dirs, keeping .mp4s."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      with (
+          mock.patch.object(
+              cdp_screencast_recorder,
+              "resolve_chrome_binary",
+              return_value="/usr/bin/google-chrome",
+          ),
+          mock.patch.object(
+              cdp_screencast_recorder, "find_free_port", return_value=9444
+          ),
+          mock.patch.object(cdp_screencast_recorder.subprocess, "Popen"),
+          mock.patch.object(reel.ReelRecorder, "_connect", return_value=None),
+      ):
+        rec = reel.ReelRecorder(name="clean_me", out_dir=tmp_dir)
+      try:
+        rec.begin_segment("intro")
+        png_path = os.path.join(rec.frame_dir, "frame_0000.png")
+        with open(png_path, "wb") as f:
+          f.write(b"png")
+        seg_mp4 = os.path.join(rec.segment_root, "01_intro.mp4")
+        with open(seg_mp4, "wb") as f:
+          f.write(b"mp4")
+        rec.segments.append(seg_mp4)
+        initial_dir = os.path.join(tmp_dir, "scratch", "frames", "clean_me")
+        seg_frame_dir = rec.frame_dir
+        self.assertTrue(os.path.isdir(initial_dir))
+        self.assertTrue(os.path.isdir(seg_frame_dir))
+
+        removed = rec.cleanup_scratch_frames()
+        self.assertIn(seg_frame_dir, removed)
+        self.assertIn(initial_dir, removed)
+        self.assertFalse(os.path.exists(seg_frame_dir))
+        self.assertFalse(os.path.exists(initial_dir))
+        self.assertTrue(os.path.exists(seg_mp4))
+      finally:
+        rec.proc = None
+
+  def test_cli_validate_only_and_flag_overrides(self):
+    """Verifies `--validate_only` and CLI flag overrides in `main()`."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      spec_path = os.path.join(tmp_dir, "reel.json")
+      with open(spec_path, "w", encoding="utf-8") as f:
+        json.dump(self._spec(tmp_dir), f)
+
+      buf = io.StringIO()
+      with contextlib.redirect_stdout(buf):
+        with self.assertRaises(SystemExit) as ctx:
+          reel.main([
+              "--spec",
+              spec_path,
+              "--validate_only",
+              "--formats",
+              "mp4,gif",
+              "--gif_fps",
+              "10",
+              "--cleanup_scratch",
+              "--no-webgl",
+          ])
+      self.assertEqual(ctx.exception.code, 0)
+      self.assertEqual(json.loads(buf.getvalue())["errors"], [])
+
+      buf_err = io.StringIO()
+      with contextlib.redirect_stdout(buf_err):
+        with self.assertRaises(SystemExit) as err_ctx:
+          reel.main(
+              ["--spec", spec_path, "--validate_only", "--formats", "mkv"]
+          )
+      self.assertEqual(err_ctx.exception.code, 1)
+      self.assertTrue(
+          any(
+              "Unsupported output format" in e
+              for e in json.loads(buf_err.getvalue())["errors"]
+          )
+      )
+
+      captured_spec: dict[str, object] = {}
+
+      def _fake_run_reel(spec):
+        captured_spec.update(spec)
+        return {"name": "orders_reel"}
+
+      buf_run = io.StringIO()
+      with (
+          mock.patch.object(reel, "run_reel", side_effect=_fake_run_reel),
+          contextlib.redirect_stdout(buf_run),
+      ):
+        reel.main([
+            "--spec",
+            spec_path,
+            "--formats",
+            "mp4,gif",
+            "--gif_fps",
+            "8",
+            "--cleanup_scratch",
+            "--no-webgl",
+        ])
+      self.assertEqual(captured_spec["formats"], ["mp4", "gif"])
+      self.assertEqual(captured_spec["gif_fps"], 8)
+      self.assertIs(captured_spec["cleanup_scratch"], True)
+      self.assertIs(captured_spec["webgl"], False)
+
 
 @unittest.skipUnless(
     cdp_screencast_recorder.resolve_chrome_binary() and shutil.which("ffmpeg"),
@@ -327,6 +938,7 @@ class ReelIntegrationTest(unittest.TestCase):
   def tearDown(self):
     for s in self.servers:
       s.shutdown()
+      s.server_close()
     if not os.environ.get("KEEP_REEL_OUTPUT"):
       shutil.rmtree(self.tmp, ignore_errors=True)
     super().tearDown()
@@ -449,8 +1061,19 @@ class ReelIntegrationTest(unittest.TestCase):
         ],
     )
     with open(res["frame_log"], encoding="utf-8") as f:
-      log = json.load(f)["entries"]
+      log_payload = json.load(f)
+      log = log_payload["entries"]
     self.assertEqual(reel.readability_violations(log), [])
+    self.assertEqual(res["readability_violations"], [])
+    self.assertEqual(log_payload["readability_violations"], [])
+    self.assertEqual(res["formats"], ["mp4", "webm", "gif"])
+    self.assertFalse(res["scratch_cleaned"])
+    intro_entries = [e for e in log if e.get("segment") == "intro"]
+    outro_entries = [e for e in log if e.get("segment") == "outro"]
+    self.assertEqual(len(intro_entries), 1)
+    self.assertEqual(len(outro_entries), 1)
+    self.assertIsNone(intro_entries[0].get("scenario_id"))
+    self.assertIsNone(outro_entries[0].get("scenario_id"))
     current = [e for e in log if e.get("segment") == "s1_current"]
     self.assertTrue(current)
     for e in current:
@@ -998,19 +1621,12 @@ class ReelIntegrationTest(unittest.TestCase):
           "#tip-btn", "Mode tooltip stays inside the ring.", hover_delay_s=0.3
       )
       rects = rec.eval_js(
-          "(() => {"
-          " const r = (sel) => {"
-          "   const b = document.querySelector(sel).getBoundingClientRect();"
-          "   return {l:b.left,t:b.top,r:b.right,b:b.bottom};"
-          " };"
-          " return {"
-          "   tipVis: getComputedStyle(document.querySelector('#tip-box')).visibility,"
-          "   btn: r('#tip-btn'),"
-          "   tip: r('#tip-box'),"
-          "   spot: r('#armature-rec-spot'),"
-          "   beat: r('#armature-rec-beat'),"
-          " };"
-          "})()"
+          "(() => { const r = (sel) => {   const b ="
+          " document.querySelector(sel).getBoundingClientRect();   return"
+          " {l:b.left,t:b.top,r:b.right,b:b.bottom}; }; return {   tipVis:"
+          " getComputedStyle(document.querySelector('#tip-box')).visibility,  "
+          " btn: r('#tip-btn'),   tip: r('#tip-box'),   spot:"
+          " r('#armature-rec-spot'),   beat: r('#armature-rec-beat'), };})()"
       )
       self.assertEqual(rects["tipVis"], "visible")
       # Spotlight encloses both the button and its hovered tooltip.

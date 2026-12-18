@@ -143,8 +143,11 @@ delegate `/arm-drift` scans to `invoke_subagent`):
 
     -   Verify minimum viable project files exist (`product.md`,
         `tech-stack.md`, `workflow.md`, `tracks.md`).
-    -   Audit ADR sequence numbers, filename format (`NNNN-slug.md`), and MADR
-        section schemas (`## Context`, `## Decision`, `## Confirmation`).
+    -   Audit ADR sequence numbers, filename format (`NNNN-slug.md`; allow
+        provisional `DRAFT-<track_id>-<slug>.md` locally in parallel branches or
+        worktrees, warning only if still unpromoted before PR creation/merge),
+        and MADR section schemas (`## Context`, `## Decision`,
+        `## Confirmation`).
     -   Audit domain manual testing runbooks
         (`{PROJECT_CONTEXT_DIR}/manual_testing/<domain>.md`) and track runbooks
         (`{PROJECT_CONTEXT_DIR}/tracks/<track_id>/manual_testing.md`) for

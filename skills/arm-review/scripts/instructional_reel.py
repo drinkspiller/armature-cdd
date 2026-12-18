@@ -25,16 +25,21 @@ The authoritative spec is
 
 import argparse
 import base64
+from collections.abc import Sequence
 import json
 import math
 import os
 import re
 import shutil
-import subprocess
+import sys
 import time
 import urllib.request
 
-import cdp_screencast_recorder as cdp
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+  sys.path.insert(0, _SCRIPT_DIR)
+
+import cdp_screencast_recorder as cdp  # pylint: disable=g-import-not-at-top
 
 REFERENCE_WIDTH = 1920
 REFERENCE_HEIGHT = 1080
@@ -456,6 +461,16 @@ def _check_copy_hygiene(
       warnings.append(f"{where}: {reason} ({match.group(0)!r})")
 
 
+def _validate_optional_non_neg_number(
+    value: object, loc: str, field: str, errors: list[str]
+) -> None:
+  """Rejects non-numeric, boolean, non-finite, or negative timing values."""
+  if value is None:
+    return
+  if not _is_number(value) or float(value) < 0.0:
+    errors.append(f"{loc}: {field} must be a non-negative finite number")
+
+
 def _validate_beat_value(
     beat_val: object, loc: str, errors: list[str], warnings: list[str]
 ) -> None:
@@ -472,14 +487,40 @@ def _validate_beat_value(
     if not isinstance(text, str) or not text.strip():
       errors.append(f"{loc}: beat must be a string or an object with text")
       return
+    _validate_optional_non_neg_number(
+        beat_val.get("hold_seconds"),
+        f"{loc}.beat",
+        "hold_seconds",
+        errors,
+    )
     _check_len(warnings, f"{loc}.beat", "beat.text", text)
     _check_copy_hygiene(warnings, f"{loc}.beat", text)
     return
   errors.append(f"{loc}: beat must be a string or an object with text")
 
 
+def _validate_target_url(
+    url: object,
+    where: str,
+    allow_prototype_harness: bool,
+    errors: list[str],
+) -> None:
+  """Rejects non-http(s) URLs unless `allow_prototype_harness` is True."""
+  if not isinstance(url, str) or not url.strip():
+    return
+  if not allow_prototype_harness and not cdp.is_live_http_url(url):
+    errors.append(
+        f"{where}: rejected synthetic URL {url!r} (set"
+        " allow_prototype_harness=true to allow non-http(s) URLs)"
+    )
+
+
 def _validate_steps(
-    steps: object, where: str, errors: list[str], warnings: list[str]
+    steps: object,
+    where: str,
+    errors: list[str],
+    warnings: list[str],
+    allow_prototype_harness: bool = False,
 ) -> None:
   """Validates a step list, beat hints, and narration copy hygiene."""
   if not isinstance(steps, list) or not steps:
@@ -549,12 +590,24 @@ def _validate_steps(
       else:
         _check_len(warnings, loc, "beat.text", text)
         _check_copy_hygiene(warnings, loc, text)
+      _validate_optional_non_neg_number(
+          step.get("hold_seconds"), loc, "hold_seconds", errors
+      )
+      _validate_optional_non_neg_number(
+          step.get("hover_delay_s"), loc, "hover_delay_s", errors
+      )
     if action == "type" and "value" not in step:
       errors.append(f"{loc}: type requires value")
     if action == "wait_for_js" and not step.get("predicate_js"):
       errors.append(f"{loc}: wait_for_js requires predicate_js")
-    if action == "navigate" and not step.get("url"):
-      errors.append(f"{loc}: navigate requires url")
+    if action == "navigate":
+      nav_url = step.get("url")
+      if not isinstance(nav_url, str) or not nav_url.strip():
+        errors.append(f"{loc}: navigate requires url")
+      else:
+        _validate_target_url(
+            nav_url, f"{loc}.url", allow_prototype_harness, errors
+        )
     if action == "eval" and not step.get("expression"):
       errors.append(f"{loc}: eval requires expression")
     if action == "screenshot" and not step.get("path"):
@@ -570,6 +623,10 @@ def _validate_steps(
         errors.append(f"{loc}: narrate must be an object with text")
     narration = step.get("narrate") if action != "narrate" else step
     if isinstance(narration, dict):
+      nar_loc = loc if action == "narrate" else f"{loc}.narrate"
+      _validate_optional_non_neg_number(
+          narration.get("hold_seconds"), nar_loc, "hold_seconds", errors
+      )
       _check_len(warnings, loc, "coach.primary", narration.get("text"))
       _check_len(warnings, loc, "coach.secondary", narration.get("secondary"))
       _check_copy_hygiene(warnings, f"{loc}.text", narration.get("text"))
@@ -578,13 +635,18 @@ def _validate_steps(
       )
 
 
-def validate_reel_spec(spec: dict[str, object]) -> tuple[list[str], list[str]]:
+def validate_reel_spec(spec: object) -> tuple[list[str], list[str]]:
   """Validates a v2 `reel` recipe and returns `(errors, warnings)`."""
+  if not isinstance(spec, dict):
+    return (["spec must be a JSON object"], [])
   errors: list[str] = []
   warnings: list[str] = []
   reel = spec.get("reel")
   if not isinstance(reel, dict):
     return (["missing top-level 'reel' object"], [])
+  cdp.validate_common_spec_options(spec, errors)
+  raw_allow_proto = spec.get("allow_prototype_harness")
+  allow_proto = isinstance(raw_allow_proto, bool) and raw_allow_proto
   for key in ("title", "summary"):
     if not reel.get(key):
       errors.append(f"reel.{key} is required")
@@ -623,11 +685,23 @@ def validate_reel_spec(spec: dict[str, object]) -> tuple[list[str], list[str]]:
         continue
       for side in ("before", "after"):
         variant = compare.get(side)
-        if not isinstance(variant, dict) or not variant.get("url"):
+        if not isinstance(variant, dict) or not (
+            isinstance(variant.get("url"), str) and variant["url"].strip()
+        ):
           errors.append(f"{where}.compare.{side}.url is required")
           continue
+        _validate_target_url(
+            variant.get("url"),
+            f"{where}.compare.{side}.url",
+            allow_proto,
+            errors,
+        )
         _validate_steps(
-            variant.get("steps"), f"{where}.compare.{side}", errors, warnings
+            variant.get("steps"),
+            f"{where}.compare.{side}",
+            errors,
+            warnings,
+            allow_prototype_harness=allow_proto,
         )
       if not compare.get("takeaway"):
         errors.append(f"{where}.compare.takeaway is required")
@@ -641,9 +715,18 @@ def validate_reel_spec(spec: dict[str, object]) -> tuple[list[str], list[str]]:
           warnings, f"{where}.compare.takeaway", compare.get("takeaway")
       )
     else:
-      if not sc.get("url"):
+      sc_url = sc.get("url")
+      if not isinstance(sc_url, str) or not sc_url.strip():
         errors.append(f"{where}.url is required unless compare is set")
-      _validate_steps(sc.get("steps"), where, errors, warnings)
+      else:
+        _validate_target_url(sc_url, f"{where}.url", allow_proto, errors)
+      _validate_steps(
+          sc.get("steps"),
+          where,
+          errors,
+          warnings,
+          allow_prototype_harness=allow_proto,
+      )
   outro = reel.get("outro")
   items = outro.get("items") if isinstance(outro, dict) else None
   if not isinstance(items, list) or not items:
@@ -1297,6 +1380,7 @@ class ReelRecorder(cdp.CDPRecorder):
       shutil.rmtree(self.segment_root)
     os.makedirs(self.segment_root, exist_ok=True)
     self.segments: list[str] = []
+    self._segment_frame_dirs: list[str] = []
     self.frame_log: list[dict[str, object]] = []
     self._segment_label = ""
     self._segment_count = 0
@@ -1344,6 +1428,7 @@ class ReelRecorder(cdp.CDPRecorder):
         self.segment_root, f"{self._segment_count:02d}_{label}_frames"
     )
     os.makedirs(self.frame_dir, exist_ok=True)
+    self._segment_frame_dirs.append(self.frame_dir)
     self.frame_idx = 0
 
   def end_segment(self, fade_in: float, fade_out: float) -> str | None:
@@ -1361,9 +1446,10 @@ class ReelRecorder(cdp.CDPRecorder):
         self.segment_root,
         f"{self._segment_count:02d}_{self._segment_label}.mp4",
     )
-    subprocess.run(
+    cdp.run_ffmpeg(
         [
             "ffmpeg",
+            "-hide_banner",
             "-nostdin",
             "-y",
             "-framerate",
@@ -1385,13 +1471,29 @@ class ReelRecorder(cdp.CDPRecorder):
             str(out_fps),
             target,
         ],
-        check=True,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        context=f"segment '{self._segment_label}' encode",
     )
     self.segments.append(target)
     return target
+
+  def cleanup_scratch_frames(self) -> list[str]:
+    """Removes per-segment intermediate PNG frame directories.
+
+    Preserves encoded segment `.mp4` clips inside `self.segment_root` so
+    keyframe extraction and scenario re-stitching remain intact.
+
+    Returns:
+      List of deleted frame directory paths.
+    """
+    removed: list[str] = []
+    candidates = list(self._segment_frame_dirs)
+    if self._initial_frame_dir and self._initial_frame_dir not in candidates:
+      candidates.append(self._initial_frame_dir)
+    for frame_dir in candidates:
+      if frame_dir and os.path.isdir(frame_dir):
+        shutil.rmtree(frame_dir)
+        removed.append(frame_dir)
+    return removed
 
   def _log(
       self,
@@ -2330,18 +2432,44 @@ def run_reel(spec: dict[str, object]) -> dict[str, object]:
     raise ValueError("Invalid reel spec:\n  " + "\n  ".join(errors))
   reel = spec["reel"]
   assert isinstance(reel, dict)
-  name = str(spec.get("name", "reel"))
-  out_dir = os.path.abspath(str(spec.get("out_dir", "/tmp/armature_reels")))
+  raw_name = spec.get("name")
+  name = "reel" if raw_name is None else str(raw_name)
+  raw_out_dir = spec.get("out_dir")
+  out_dir = os.path.abspath(
+      str(raw_out_dir) if raw_out_dir is not None else "/tmp/armature_reels"
+  )
   os.makedirs(out_dir, exist_ok=True)
+  formats = cdp.normalize_formats(spec.get("formats"))
+  raw_width = spec.get("width")
+  width = 1440 if raw_width is None else int(raw_width)
+  raw_height = spec.get("height")
+  height = 900 if raw_height is None else int(raw_height)
+  raw_gif_width = spec.get("gif_width")
+  gif_width = 1080 if raw_gif_width is None else int(raw_gif_width)
+  raw_gif_fps = spec.get("gif_fps")
+  gif_fps = cdp.DEFAULT_GIF_FPS if raw_gif_fps is None else int(raw_gif_fps)
+  raw_chrome_bin = spec.get("chrome_bin")
+  chrome_bin = str(raw_chrome_bin) if raw_chrome_bin is not None else None
+  raw_allow_proto = spec.get("allow_prototype_harness")
+  allow_prototype_harness = (
+      False if raw_allow_proto is None else bool(raw_allow_proto)
+  )
+  raw_webgl = spec.get("webgl")
+  webgl = True if raw_webgl is None else bool(raw_webgl)
+  raw_cleanup = spec.get("cleanup_scratch")
+  cleanup_scratch = False if raw_cleanup is None else bool(raw_cleanup)
   fi, fo, ft = PACING["fade.in"], PACING["fade.out"], PACING["fade.through"]
   rec = ReelRecorder(
       name=name,
       out_dir=out_dir,
       scratch_dir=spec.get("scratch_dir"),
-      width=int(spec.get("width", 1440)),
-      height=int(spec.get("height", 900)),
+      width=width,
+      height=height,
       fps=int(PACING["fps.capture"]),
+      allow_prototype_harness=allow_prototype_harness,
+      chrome_bin=chrome_bin,
       attach_port=spec.get("attach_port"),
+      webgl=webgl,
   )
   scenarios = list(reel["scenarios"])
   total = len(scenarios)
@@ -2428,6 +2556,7 @@ def run_reel(spec: dict[str, object]) -> dict[str, object]:
         )
         rec.end_segment(fi, fo)
 
+    rec.scenario_id = None
     outro_cfg = reel.get("outro") or {}
     items = list(outro_cfg.get("items", []))
     outro_title = str(outro_cfg.get("title") or "What this reel verified")
@@ -2446,25 +2575,44 @@ def run_reel(spec: dict[str, object]) -> dict[str, object]:
     )
     rec.end_segment(fi, fo)
 
-    stitched = cdp.stitch_scenario_clips(
+    outputs = cdp.stitch_for_formats(
         clip_paths=rec.segments,
-        out_mp4=os.path.join(out_dir, f"{name}.mp4"),
-        out_webm=os.path.join(out_dir, f"{name}.webm"),
-        out_gif=os.path.join(out_dir, f"{name}.gif"),
-        gif_width=int(spec.get("gif_width", 1080)),
-        fps=int(spec.get("gif_fps", 15)),
+        out_dir=out_dir,
+        name=name,
+        formats=formats,
+        gif_width=gif_width,
+        gif_fps=gif_fps,
     )
+    violations = readability_violations(rec.frame_log)
+    all_warnings = list(warnings)
+    for violation in violations:
+      all_warnings.append(f"readability: {violation}")
     log_path = os.path.join(out_dir, f"{name}_frame_log.json")
     with open(log_path, "w", encoding="utf-8") as f:
-      json.dump({"warnings": warnings, "entries": rec.frame_log}, f, indent=2)
+      json.dump(
+          {
+              "warnings": all_warnings,
+              "readability_violations": violations,
+              "entries": rec.frame_log,
+          },
+          f,
+          indent=2,
+      )
+    scratch_cleaned = False
+    if cleanup_scratch:
+      rec.cleanup_scratch_frames()
+      scratch_cleaned = True
     return {
         "name": name,
-        "mp4": stitched["mp4"],
-        "webm": stitched.get("webm"),
-        "gif": stitched.get("gif"),
+        "mp4": outputs["mp4"],
+        "webm": outputs["webm"],
+        "gif": outputs["gif"],
+        "formats": list(formats),
         "segments": list(rec.segments),
         "frame_log": log_path,
-        "warnings": warnings,
+        "warnings": all_warnings,
+        "readability_violations": violations,
+        "scratch_cleaned": scratch_cleaned,
     }
   finally:
     rec.close()
@@ -2485,18 +2633,24 @@ def readability_violations(frame_log: list[dict[str, object]]) -> list[str]:
   return problems
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
   """CLI entry point: records a v2 reel from a JSON recipe."""
   parser = argparse.ArgumentParser(description="Record an instructional reel.")
-  parser.add_argument("--spec", required=True, help="Path to JSON reel recipe.")
-  parser.add_argument(
-      "--validate_only",
-      action="store_true",
-      help="Validate the recipe and exit.",
-  )
-  args = parser.parse_args()
+  cdp.add_common_cli_args(parser)
+  args = parser.parse_args(list(argv) if argv is not None else None)
   with open(args.spec, "r", encoding="utf-8") as f:
-    spec = json.load(f)
+    raw_spec = json.load(f)
+  if not isinstance(raw_spec, dict):
+    if args.validate_only:
+      print(
+          json.dumps(
+              {"errors": ["spec must be a JSON object"], "warnings": []},
+              indent=2,
+          )
+      )
+      raise SystemExit(1)
+    raise ValueError("Invalid reel spec: top-level JSON must be an object")
+  spec = cdp.apply_cli_overrides(raw_spec, args)
   if args.validate_only:
     errors, warnings = validate_reel_spec(spec)
     print(json.dumps({"errors": errors, "warnings": warnings}, indent=2))

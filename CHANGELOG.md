@@ -6,6 +6,63 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.46.0] - 2026-12-18
+
+### Added
+
+-   **Screencast recorder WebGL defaults, output controls, and validation
+    parity (`skills/arm-review/scripts/cdp_screencast_recorder.py`,
+    `skills/arm-review/scripts/instructional_reel.py`,
+    `skills/arm-review/scripts/test_cdp_screencast_recorder.py`,
+    `skills/arm-review/scripts/test_instructional_reel.py`):**
+    -   Added `build_chrome_launch_args()` enabling ANGLE/SwiftShader software
+        WebGL (`--use-gl=angle`, `--use-angle=swiftshader`,
+        `--enable-unsafe-swiftshader`, `--ignore-gpu-blocklist`) by default on
+        standalone headless Chrome launches, with `--no-webgl` / `webgl=False`
+        opt-out to `--disable-gpu`.
+    -   Added shared CLI flags and spec options: `--validate_only`, `--formats`
+        (comma-separated subset of `mp4,webm,gif` to skip slow VP9 `.webm`
+        encoding when unrequested), `--gif_fps` (default lowered from `15` to
+        `10` to match capture rate, with accurate `fps=` filter framing),
+        `--webgl` / `--no-webgl`, and opt-in `--cleanup_scratch` (removes
+        intermediate `*_frames/` PNG directories after successful encoding while
+        retaining segment `.mp4` clips).
+    -   Added `run_ffmpeg()` with `-hide_banner` and compact stderr tail capture
+        on failure instead of discarding to `DEVNULL`, plus unique temp concat
+        manifests and safe recording-name checks before `shutil.rmtree()`.
+    -   Forwarded `chrome_bin`, `allow_prototype_harness`, and `webgl` from
+        specs; `resolve_chrome_binary()` now fails fast with `FileNotFoundError`
+        when an explicit `chrome_bin` path is missing or non-executable.
+    -   Blocked synthetic non-`http(s)` URLs (`file://`, `data:`, `about:`,
+        `javascript:`) during v2 `validate_reel_spec()` / `--validate_only`
+        unless `allow_prototype_harness=true`, validated numeric `hold_seconds`
+        and `hover_delay_s`, reset `rec.scenario_id = None` before `outro`, and
+        included `readability_violations` in returned JSON output and
+        `*_frame_log.json`.
+    -   Added `@unittest.skipUnless` guards for live Chrome/ffmpeg integration
+        tests, fixed unclosed HTTP server sockets in `tearDown`, and added unit
+        tests covering the new flags, error paths, and validation guards.
+-   **Opt-in non-interactive `/arm-review` mode and ADR/frontmatter guardrails
+    (`skills/arm-review/SKILL.md`,
+    `skills/arm-review/references/screencast_adapter.md`,
+    `rules/armature_cdd_protocols.md`, `skills/arm-drift/SKILL.md`,
+    `skills/arm-new-track/SKILL.md`, `skills/arm-implement/SKILL.md`,
+    `skills/arm-setup/assets/adr_template.md`):**
+    -   Documented `--batch` / `--non-interactive` and `--local-only` across the
+        four interactive review gates and completion modal (defaulting to
+        local-only media output and failing closed on missing prerequisites,
+        auth walls, or destructive setup commands).
+    -   Documented shared recorder CLI flags in `screencast_adapter.md` and
+        clarified that manual SwiftShader relaunches apply when attaching via
+        `attach_port`.
+    -   Added concurrent ADR numbering collision checks (provisional
+        `DRAFT-<track_id>-<slug>.md` naming with pre-promotion re-check) and the
+        rule to place HTML lint/formatter comments below closing `---` YAML
+        frontmatter delimiters.
+    -   Cleaned up `skills/arm-setup/assets/adr_template.md` (removed leading
+        `\#` escape and added Status, Date, Track, Context, Decision, Considered
+        Options, Consequences, and Confirmation sections).
+
 ## [0.45.2] - 2026-12-17
 
 ### Changed

@@ -744,4 +744,4 @@ Armature preserves **transparent dual-discovery**:
 
 ## Version
 
-Current: **v0.45.0**: See [CHANGELOG.md](CHANGELOG.md) for release notes.
+Current: **v0.46.0**: See [CHANGELOG.md](CHANGELOG.md) for release notes.
