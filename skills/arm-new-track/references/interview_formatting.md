@@ -9,11 +9,14 @@ On all user-facing `ask_question` turns (Step 5 design interviews, routine PR
 status checks, bug diagnoses, and follow-ups), keep the locked layout and write
 plain English that is relevant, findable, understandable, and usable:
 
--   **Plain English and Jargon Triage:** Translate internal tags, RPC names,
-    line numbers, and backend jargon (*"blob"*, *"copy-on-write"*, *"refcount"*,
+-   **Brief Context and Tool Pairing:** Open with 2 to 3 short sentences
+    covering what this is, why it matters now, and whether the action is
+    temporary or reversible. Translate internal tags, RPC names, line numbers,
+    and backend jargon (*"blob"*, *"copy-on-write"*, *"refcount"*,
     *"in-flight"*, *"idempotent"*, *"fan-out"*, *"mutex"*) into plain effects.
-    Keep-and-define only load-bearing terms the reader directly acts on, left
-    unbackticked in prose (for example, dry-run or force-push).
+    Pair every needed tool, script, or job with its plain role and exact name,
+    left unbackticked in prose (for example, `"the daily backup job
+    (daily_backup)"`, dry-run, or force-push).
 -   **Concrete Facts Only (Flat Factual Tone):** Keep sentences `<= 25` words,
     active voice, short plain words (*use*, *before*, *because*). Do not use
     vague status labels (`"is safe"`, `"is fine"`, `"looks good"`,
@@ -40,8 +43,10 @@ On every Step 5 decision turn (when Plain-Text Question Mode is not active),
 write **only one short lead-in sentence in chat** naming the topic (no option
 cards or `- Pick` bullets in chat), and put the full structured turn inside
 `ask_question`'s `questions[0].question` field (**as short as needed to plainly
-and adequately communicate**, hard max `<= 300` words of visible copy unless a
-safety caveat needs more; do not pad short checks).
+and adequately communicate**: hard max `<= 300` words normal, `<= 400` words on
+single-turn mixed report-and-ask or follow-up cards keeping findings above the
+divider up to ~150 words, unless a safety caveat needs more; omit redundant
+option summaries when titles and `Pros:`/`Cons:` already explain the choice).
 
 ### Shared Content Model (All Harnesses)
 
@@ -49,20 +54,21 @@ safety caveat needs more; do not pad short checks).
     `## Devil's Advocate: <Topic>` / `## Finding <F> of <N>: <Subtitle>` in
     Phase 5b). Omit `Round <R>, Question <Q> of <N>:` bookkeeping prefixes, and
     do **not** include fenced `text` ASCII flow diagram blocks.
-2.  **Unlabeled succinct overview (`1-2` short sentences or up to `3` short
+2.  **Unlabeled brief-context overview (`2-3` short sentences or up to `3` short
     bullets + closing question):** directly beneath `## <Topic>`, state concrete
-    facts in plain English (weaving any prior settled choice naturally into the
-    opening clause, without vague labels like `"is safe"`/`"is fine"`), and end
-    with a direct closing question (e.g., `"How would you like to proceed?"`;
-    `"The choice here is <X>."` remains allowed). Do not add extra
-    `Status`/`Problem`/`Decision` mini-headers.
+    facts in plain English covering what this is, why it matters now, and
+    whether the action is temporary or reversible (weaving any prior settled
+    choice naturally into the opening clause, without vague labels like
+    `"is safe"`/`"is fine"`), and end with a direct closing question (e.g.,
+    `"How would you like to proceed?"`; `"The choice here is <X>."` remains
+    allowed). Do not add extra `Status`/`Problem`/`Decision` mini-headers.
 3.  **`Options` section eyebrow + flush-left numbered options (`1..K`,
     recommended first):**
     -   Numbered short name flush left (`1. <Option name>`); **Option 1**
         carries the `Recommended` pill/tag.
-    -   Indented **short plain-English summary** explaining what that choice
-        does and what happens (folding operational impact and Option 1's
-        rationale; optional when the option title already says it all).
+    -   Omit indented option summary sentences whenever the option title and
+        `Pros:`/`Cons:` already explain the choice (add one short sentence only
+        for non-obvious operational impact or Option 1's rationale).
     -   Indented bold **`Pros:`** (single clause) and bold **`Cons:`** (single
         clause). Never use enclosing option card containers or `+`/`-` symbols.
     -   **Permanent Omissions:** Never emit `Implications:` lines, redundant
@@ -91,20 +97,16 @@ safety caveat needs more; do not pad short checks).
     ```markdown
     ## <Topic>
 
-    <1-2 short plain-English sentences (or up to 3 short bullets for distinct facts) ending with a direct closing question (e.g., How would you like to proceed?).>
+    <2-3 short plain-English sentences (or up to 3 short bullets) covering what this is, why it matters now, and whether it is temporary or reversible, ending with a direct closing question (e.g., How would you like to proceed?).>
 
     #### OPTIONS
 
     1. **<Option 1 name>** *(Recommended)*
 
-       <Short plain-English summary (optional if the title says it all).>
-
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>
 
     2. **<Option 2 name>**
-
-       <Short plain-English summary (optional if the title says it all).>
 
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>

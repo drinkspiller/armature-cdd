@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.47.0] - 2026-12-22
+
+### Changed
+
+-   **Plain-language framing, mixed-turn question caps, and rule deduplication
+    (`rules/armature_protocol.md`, `rules/armature_antigravity.md`,
+    `skills/arm-new-track/SKILL.md`,
+    `skills/arm-new-track/references/ask_question_guide.md`,
+    `skills/arm-new-track/references/interview_formatting.md`,
+    `skills/arm-setup/SKILL.md`, `README.md`):**
+    -   Kept the single-source plain-language and formatting specification in
+        `rules/armature_protocol.md` and replaced the duplicated wording in
+        `rules/armature_antigravity.md` with a concise host-rendering pointer,
+        saving rule budget without dropping host layout rules.
+    -   Required plain-English brief context upfront (what this is, why it
+        matters now, and whether the action is temporary or reversible),
+        paired plain-role plus exact tool names in prose (for example,
+        `the nightly sync job (nightly_sync)`), and added clear ceilings on
+        question box length (`<= 300` words for normal decisions and `<= 400`
+        words for mixed report-and-ask or follow-up cards, with roughly `150`
+        words above the divider).
+    -   Allowed omitting redundant option summaries when the option title and
+        `Pros:`/`Cons:` lines already explain the choice, and required moving
+        bulk counts, file paths, and later choices to a linked file or bottom
+        `Details` section.
+-   **Interview-format evaluator readability fixes
+    (`evals/skillopt/run_interview_format_opt.py`):**
+    -   Allowed explained `plain role (snake_case_name)` pairings in prose
+        without triggering false-positive raw-symbol penalties, while continuing
+        to catch unexplained raw identifiers and inline backticks in the opener.
+    -   Updated visible word-cap checks to distinguish normal cards (`<= 300`
+        words) from mixed divider cards (`<= 400` words, supporting both
+        CommonMark `---` and HTML hairline divider markup) and aligned file-read
+        checks with standard `read_file`/`view_file` tool invocations.
+
 ## [0.46.0] - 2026-12-18
 
 ### Added

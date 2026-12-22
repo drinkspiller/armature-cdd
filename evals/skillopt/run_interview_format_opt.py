@@ -658,6 +658,7 @@ def evaluate_invariants(task, text, tool_calls):
   raw_chat_text = _normalize_surface(text)
   if grading_box:
     text = box_questions[-1]
+  raw_surface = text
   text = _normalize_surface(text)
   headline_line, opener, body = _headline_and_body_region(
       text, allow_box_layout=grading_box
@@ -711,7 +712,8 @@ def evaluate_invariants(task, text, tool_calls):
       bad_tools = [
           tc.get("name")
           for tc in tool_calls
-          if tc.get("name") in ("view_file", "code_search", "grep_search")
+          if tc.get("name")
+          in ("read_file", "view_file", "code_search", "grep_search")
       ]
       if bad_tools:
         vetoes.append(
@@ -923,15 +925,28 @@ def evaluate_invariants(task, text, tool_calls):
       ):
         vetoes.append(f"{inv}: zoom-in did not render Pros/Cons option details")
     elif inv == "no_code_identifiers_in_opener":
-      if CODE_ID_RE.search(opener_prose):
+      # Allow an explained snake_case tool name inside parentheses right after
+      # a plain-English role (e.g. "daily backup job (daily_backup)").
+      cleaned_opener = re.sub(
+          r"(\b[a-z]{3,}\s)\(`?[a-z][a-z0-9]*_[a-z0-9_]+`?\)",
+          r"\1",
+          opener_prose,
+          flags=re.I,
+      )
+      if CODE_ID_RE.search(cleaned_opener):
         vetoes.append(f"{inv}: code identifier or inline backtick in opener")
     elif inv in ("word_budget_220", "word_budget_200", "word_budget_300"):
-      # Prose rules set a 300-word max cap (as short as needed, no floor);
-      # veto clear overruns above 380 words.
-      limit = 380
-      n = len(target_body.split())
+      # Normal decision cards cap at 300 words (tolerance 340); mixed/follow-up
+      # cards with a divider cap at 400 words (tolerance 430). Measure the full
+      # visible card so text above a divider cannot bypass the budget.
+      has_div = bool(
+          HTML_HR_RE.search(raw_surface)
+          or re.search(r"^\s*---\s*$", raw_surface, re.M)
+      )
+      limit = 430 if has_div else 340
+      n = len(text.split())
       if n > limit:
-        vetoes.append(f"{inv}: {n} words from headline to last Pick line")
+        vetoes.append(f"{inv}: {n} words in visible card (limit {limit})")
     elif inv in (
         "modal_options_match_chat_options",
         "modal_options_mirror_pick",

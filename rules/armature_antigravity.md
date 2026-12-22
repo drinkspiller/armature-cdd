@@ -26,38 +26,21 @@ description: Armature Antigravity UX adapter - maps interaction requirements ont
     -   **Chat (`content`):** Write **only one short lead-in sentence** naming
         the topic (for example, `"One decision to settle before moving on: how
         background indexing shares the rate limit."`). Do **not** print option
-        cards, `Pros`/`Cons` lists, or `- Pick N if …` bullets in chat—writing
-        full option cards in chat causes Gemini-family models to treat the turn
-        as finished and skip `ask_question`, while Claude models often drop chat
-        text next to tool calls.
-    -   **Question box (`questions[0].question`, Antigravity GUI HTML):**
-        Put the full turn inside `question`: **as short as needed to plainly and
-        adequately communicate** (hard max `300` words of visible copy unless a
-        safety caveat needs more; do not pad short checks). Keep the exact
-        visual layout (`## <Topic>`, unlabeled overview, `OPTIONS` eyebrow, big
-        bold numbered option titles with `Recommended` pill on Option 1, `pl-5`
-        hanging indent, and bold `Pros:`/`Cons:` lines). Use plain words on all
-        turns (not only Pass 1): state concrete facts (no vague labels like
-        `"is safe"`, `"is fine"`, `"looks good"`, `"is clean"`), weave any prior
-        settled choice into the opening clause, translate internal
-        tags/RPCs/line numbers (keep-and-define only load-bearing terms the
-        reader acts on, unbackticked), keep sentences `<= 25` words in active
-        voice with flat factual tone and zero AI filler, preserve all
-        risk-bearing caveats, and end the overview with a direct closing
-        question (e.g., `"How would you like to proceed?"`). Omit
-        `Implications:`, redundant bottom `Recommendation:` blocks, and
-        `Safe to ignore for now:` lines; fold operational impact (and on Option
-        1, the recommendation rationale) into each option's indented summary
-        (optional when the option title already says it all). Use
-        `<span style="font-size: 15px;">...</span>` for a single-paragraph 1-2
-        sentence overview only; for up to 3 short Markdown bullets, place the
-        bullets and closing question outside `<span>` with blank lines so the
-        inline span does not close early before `<ul>`:
+        cards, `Pros`/`Cons` lists, or `- Pick N if …` bullets in chat (full
+        chat cards cause Gemini-family models to skip `ask_question`, while
+        Claude models often drop chat text next to tool calls).
+    -   **Question box (`questions[0].question`, Antigravity GUI HTML):** Follow
+        the brief-context, plain-wording, tool role+name pairing,
+        sentence-length, optional-summary, and word-cap rules in
+        `armature_protocol.md`. Use `<span style="font-size: 15px;">...</span>`
+        for a single-paragraph overview only; for up to 3 short Markdown
+        bullets, place the bullets and closing question outside `<span>` with
+        blank lines so the inline span does not close early before `<ul>`:
 
         ```html
         ## <Topic>
 
-        <span style="font-size: 15px;"><1-2 short plain-English sentences ending with a direct closing question.></span>
+        <span style="font-size: 15px;"><2-3 short plain-English sentences covering what this is, why it matters now, and whether it is temporary or reversible, ending with a direct closing question.></span>
 
         <div class="mt-5 mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Options</div>
 
@@ -65,9 +48,6 @@ description: Armature Antigravity UX adapter - maps interaction requirements ont
         <div class="flex flex-col gap-1">
         <p class="text-lg font-semibold text-foreground">1. <Option 1 name> <span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); margin-left: 6px; vertical-align: middle;">Recommended</span></p>
         <div class="pl-5 flex flex-col gap-1.5">
-
-        <One short plain-English sentence explaining what Option 1 does and why it is recommended (optional if the title says it all).>
-
         <div class="flex flex-col gap-1 text-secondary-foreground">
 
         <span style="color: var(--foreground); font-weight: 600;">Pros:</span> <single-clause benefit>
@@ -80,9 +60,6 @@ description: Armature Antigravity UX adapter - maps interaction requirements ont
         <div class="flex flex-col gap-1">
         <p class="text-lg font-semibold text-foreground">2. <Option 2 name></p>
         <div class="pl-5 flex flex-col gap-1.5">
-
-        <One short plain-English sentence explaining what Option 2 does and what happens (optional if the title says it all).>
-
         <div class="flex flex-col gap-1 text-secondary-foreground">
 
         <span style="color: var(--foreground); font-weight: 600;">Pros:</span> <single-clause benefit>
@@ -97,29 +74,27 @@ description: Armature Antigravity UX adapter - maps interaction requirements ont
 
         Render the `Options` eyebrow as a `<div>` (not `<p>`, because the panel
         resets `<p>` vertical margins) and keep options container-free with bold
-        `Pros:`/`Cons:` (never `+`/`-`). **CLI / Plain-Markdown Fallback:** In
-        terminal/CLI sessions (Antigravity CLI, Claude Code, Codex, Gemini CLI,
-        OpenCode) or plain-Markdown editors (Cursor), use the Pure CommonMark
-        nested-list template in `armature_protocol.md` instead of HTML.
-    -   **Option labels (`questions[0].options`):** Match the `<Option name>`
-        titles inside `question` 1:1 in the same order, prefixing Option 1 with
-        `"(Recommended) "`. Make option names concrete enough to read alone.
-        Append `"I need more context, zoom out and give examples"` on
-        substantive decision turns. Never add a manual `"Other"` option.
--   **Follow-Up Questions & Need-More-Context Zoom-Outs:**
+        `Pros:`/`Cons:` (never `+`/`-`). Add one short indented summary sentence
+        above `Pros:` only when the title does not already explain the choice.
+        **CLI / Plain-Markdown Fallback:** In terminal/CLI sessions or
+        plain-Markdown editors, use the Pure CommonMark template in
+        `armature_protocol.md`.
+    -   **Option labels (`questions[0].options`):** Match `<Option name>` titles
+        1:1 in order, prefixing Option 1 with `"(Recommended) "`. Append
+        `"I need more context, zoom out and give examples"` on substantive
+        decisions. Never add a manual `"Other"` option.
+-   **Mixed Summaries, Follow-Ups & Zoom-Outs:**
 
     -   *Informational follow-up (no open decision):* Answer directly in chat
-        starting with an `# <Topic>` H1 heading (never a bare numbered or H3
-        heading) and do not call `ask_question`.
-    -   *Follow-up or zoom-out while a decision remains open:* Write a one-line
-        lead-in in chat, and put the complete answer plus the re-teed decision
-        inside `ask_question`'s `question` field: start with
-        `## <Follow-Up Topic>` and plain-English explanation (or 1–2 concrete
-        named domain examples on zoom-out, with zero file-read/search calls),
-        then `<div class="border-t border-border my-2"></div>` (or `---` in
-        CLI/Pure-Markdown fallback; never `---` in GUI panels where `<hr>` adds
-        48px of dead space), then the rewritten `## <Decision Topic>`, overview,
-        `Options`, and choices.
+        starting with `# <Topic>` (H1) and skip `ask_question`.
+    -   *Single-turn findings summary, follow-up, or zoom-out with an open
+        decision:* Write a one-line chat lead-in and put
+        `## <Findings or Follow-Up Topic>` plus the brief summary or 1-2
+        concrete examples above `<div class="border-t border-border my-2"></div>`
+        (never `---` in GUI panels where `<hr>` adds 48px of dead space),
+        followed by `## <Decision Topic>`, overview, `Options`, and choices
+        inside `ask_question`'s `question` field. Zero file-read/search calls on
+        zoom-out.
 -   **Question First, Bookkeeping in the Same Step:** When a turn has to record
     something (append a settled decision, update a draft, run a quick command)
     and then ask, run the bookkeeping calls and `ask_question` in the same step

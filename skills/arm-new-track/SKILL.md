@@ -105,21 +105,23 @@ resolving all open rounds, questions, and ambiguities.
     `skills/arm-new-track/references/interview_formatting.md`, and
     `skills/arm-new-track/references/ask_question_guide.md`: `## <Topic>`
     headline without `Round R, Question Q` prefixes and with zero fenced `text`
-    ASCII flow diagrams, an unlabeled plain-English overview (1-2 short
-    sentences or up to 3 short bullets, concrete facts only, no vague labels
-    like `"is safe"`, `"is fine"`, `"looks good"`, or `"is clean"`, ending in a
-    direct closing question such as `"How would you like to proceed?"`) with
-    zero prose code identifiers or backend systems jargon (keep-and-define only
-    load-bearing terms the reader acts on, unbackticked), `Options` eyebrow
-    (`<div>` in Antigravity GUI HTML or `#### OPTIONS` in Pure CommonMark), 2–4
+    ASCII flow diagrams, an unlabeled plain-English overview (2-3 short
+    sentences or up to 3 short bullets covering what this is, why it matters
+    now, and whether it is temporary or reversible; concrete facts only, no
+    vague labels like `"is safe"`, `"is fine"`, `"looks good"`, or `"is clean"`,
+    ending in a direct closing question such as
+    `"How would you like to proceed?"`) with zero unexplained code identifiers
+    or backend systems jargon (pair every needed tool, script, or job with its
+    plain role and exact name, unbackticked), `Options` eyebrow (`<div>` in
+    Antigravity GUI HTML or `#### OPTIONS` in Pure CommonMark), 2–4
     container-free flush-left numbered options placing the recommended option at
-    `1.` with a `Recommended` badge/tag, an optional indented short
-    plain-English summary per option folding operational impact and Option 1's
-    rationale, and indented bold `Pros:` / `Cons:`, omitting `Implications:`,
-    redundant bottom `Recommendation:` blocks, and `Safe to ignore for now:`
-    footers, written as short as needed to plainly and adequately communicate
-    (hard max `<= 300` words visible unless a safety caveat needs more) with
-    **zero `**Settled**` / `**Now**` / `**Up next**` lists**). NEVER emit raw
+    `1.` with a `Recommended` badge/tag, omitting redundant indented summaries
+    when titles and `Pros:`/`Cons:` already explain the choice, and indented
+    bold `Pros:` / `Cons:`, omitting `Implications:`, redundant bottom
+    `Recommendation:` blocks, and `Safe to ignore for now:` footers, with **zero
+    `**Settled**` / `**Now**` / `**Up next**` lists** (see
+    `rules/armature_protocol.md` for full prose and `<= 300` normal / `<= 400`
+    mixed word caps)). NEVER emit raw
     `call:default_api:ask_question{...}`
     strings in the markdown stream, and don't end your turn after markdown
     without calling `ask_question` unless Plain-Text Question Mode applies. In
@@ -450,31 +452,28 @@ resolving all open rounds, questions, and ambiguities.
                 or `Linking a Layer on the Stage`;
                 `## Keeping Remixes and Live Samples Safe from Broken Files`
                 rather than `Independent Blob Ownership and In-Flight Reads`).
-            3.  *Unlabeled Plain-English Overview (`1-2` Short Sentences or up to
-                `3` Short Bullets + Closing Question)*: Directly beneath
-                `## <Topic>`, write an unlabeled block of **1–2 short everyday
-                English sentences (or up to 3 short bullets for distinct facts;
-                `<= 55 words` cap)** (wrapped in
+            3.  *Unlabeled Brief-Context Overview (`2-3` Short Sentences or up
+                to `3` Short Bullets + Closing Question)*: Directly beneath
+                `## <Topic>`, write an unlabeled block of **2-3 short everyday
+                English sentences (or up to 3 short bullets)** covering what
+                this is, why it matters now, and whether any action is temporary
+                or reversible (wrapped in
                 `<span style="font-size: 15px;">...</span>` for single-paragraph
-                overviews only; keep bullets outside `<span>` with blank lines)
-                anchored directly in the concrete, familiar domain
-                nouns named in the user's request or product workflow (e.g.,
-                *"linking a layer to a null parent"*, *"remixing a sample"*,
-                *"editing the same calendar event on both phones"*), situating
-                what happens right before and right after this moment in the
-                flow so the user has the altitude needed to decide. On follow-up
-                questions spawned by a prior choice, weave that prior choice
-                naturally into the opening clause (e.g., *"Because new uploads
-                stay private until scanning passes, the scanner now sits
-                directly between uploading a file and sharing its link..."*).
-                When probing an edge state (e.g., a shrunk or zero-size parent),
-                illustrate it right in the overview with a concrete everyday
-                example (e.g., *"linking a badge layer onto a card that pops in
-                from 0% size"*). No `**Context:**` or `**Problem:**` label,
-                **zero code identifiers or inline backticks**, and **zero
-                un-translated systems-engineering jargon** (*"blob"*,
-                *"copy-on-write"*, *"refcount"*, *"in-flight"*, *"file
-                handles"*, *"in-place overwrite"*, *"mint a clone"*,
+                overviews only; keep bullets outside `<span>` with blank lines),
+                anchored directly in the concrete, familiar domain nouns named
+                in the user's request or product workflow (e.g., *"linking a
+                layer to a null parent"*, *"remixing a sample"*, *"editing the
+                same calendar event on both phones"*). On follow-up questions
+                spawned by a prior choice, weave that prior choice naturally
+                into the opening clause. When probing an edge state (e.g., a
+                shrunk or zero-size parent), illustrate it right in the overview
+                with a concrete everyday example (e.g., *"linking a badge layer
+                onto a card that pops in from 0% size"*). No `**Context:**` or
+                `**Problem:**` label, pair every needed tool, script, or job
+                with its plain role and exact name (unbackticked), and keep
+                **zero unexplained code symbols or systems-engineering jargon**
+                (*"blob"*, *"copy-on-write"*, *"refcount"*, *"in-flight"*,
+                *"file handles"*, *"in-place overwrite"*, *"mint a clone"*,
                 *"monotonically"*, *"idempotent"*, *"fan-out"*, *"race
                 condition"*, *"mid-download race"*, *"couples deletion"*,
                 *"mutex"*). End with a direct closing question (e.g.,
@@ -490,15 +489,13 @@ resolving all open rounds, questions, and ambiguities.
                 recommended option first at Option 1 with the `Recommended`
                 pill/tag so `question` options `1..K` match `options` `1..K` in
                 exact 1-to-1 order. Under each numbered heading (`3–8` plain
-                words stating what happens in everyday words), optionally indent
-                a short plain-English summary explaining what that choice does
-                and what happens (omit if the title says it all; otherwise fold
-                operational impact and Option 1's rationale into this sentence),
-                followed by indented bold **`Pros:`** (single clause) and bold
-                **`Cons:`** (single clause), written **as short as needed to
-                plainly and adequately communicate** (hard max `<= 300` words by
-                default unless a critical safety caveat requires more; do not
-                pad short checks). Permanently
+                words stating what happens in everyday words), omit redundant
+                indented summaries whenever the title and `Pros:`/`Cons:`
+                already explain the choice, followed by indented bold **`Pros:`**
+                (single clause) and bold **`Cons:`** (single clause), written
+                **as short as needed to plainly and adequately communicate**
+                (hard max `<= 300` words normal, `<= 400` words on single-turn
+                mixed cards with findings above the divider). Permanently
                 omit `Implications:` rows, redundant bottom `Recommendation:`
                 blocks/rails, and `Safe to ignore for now:` footers. Never use
                 enclosing option card containers or `+`/`-` symbols.
@@ -694,8 +691,10 @@ resolving all open rounds, questions, and ambiguities.
                 and indented bold `Pros:` / `Cons:`, omitting `Implications:`,
                 bottom `Recommendation:` blocks, and `Safe to ignore for now:`
                 footers. Write as short as needed to plainly and adequately
-                communicate (hard max `<= 300` words by default; exceed 300 only
-                when cutting a critical safety caveat would mislead the user). Don't render `**Settled**` / `**Now**`
+                communicate (hard max `<= 300` words normal, `<= 400` words on
+                single-turn mixed or follow-up cards keeping findings above the
+                divider; omit redundant option summaries when titles and
+                `Pros:`/`Cons:` already explain the choice). Don't render `**Settled**` / `**Now**`
                 / `**Up next**` lists or fenced `text` ASCII flow diagrams.
             -   **Zoom-In View (`"zoom in"` Write-In Only):** Strictly when the
                 user explicitly writes in `"zoom in"`, expand each option's
@@ -900,7 +899,8 @@ resolving all open rounds, questions, and ambiguities.
                         `Implications:`, zero bottom `Recommendation:`, and zero
                         `Safe to ignore for now:`, written as short as needed to
                         plainly and adequately communicate, hard max `<= 300`
-                        words by default unless a safety caveat needs more).
+                        words normal or `<= 400` words on mixed/follow-up cards,
+                        omitting redundant option summaries).
                         Match
                         `options` `1..K` directly in 1:1 order
                         (`"(Recommended) <Option 1 name>"`, `"<Option 2 name>"`,
