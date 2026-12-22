@@ -120,66 +120,68 @@ Before executing any command, resolve `{PROJECT_CONTEXT_DIR}` (§5) and load:
     sentence in chat (`armature_antigravity.md`), unless Plain-Text Question
     Mode applies. Never print option cards or `- Pick` bullets in chat when
     using `ask_question`.
--   **Focus + Succinct Zoom-Out Layout (As Short As Needed, `<= 300` Words
-    Max):** Keep settled decisions and queued questions on disk (`spec.md`
+-   **Focus + Brief-Context Layout (`<= 300` Words Normal, `<= 400` Words
+    Mixed):** Keep settled decisions and queued questions on disk (`spec.md`
     `status: draft` + `active_context.md`) rather than repeating `**Settled**`,
-    `**Now**`, `**Up next**`, or `Round X settled:` ledgers, so the user can
-    focus on the active question. Inside `ask_question`'s `question` field
-    (universal Pure CommonMark below, or the host GUI adapter template in
-    `armature_antigravity.md` when running in Antigravity's GUI panel), write
-    **as short as needed to plainly and adequately communicate** (hard max
-    `<= 300` words visible unless a safety caveat needs more; do not pad short
-    checks). Use plain words on all turns (not only Pass 1): state concrete
-    facts (no vague labels like `"is safe"`, `"is fine"`, `"looks good"`,
-    `"is clean"`), weave any prior settled choice into the opening clause, keep
-    sentences `<= 25` words in active voice with flat factual tone and zero AI
-    filler, preserve all risk-bearing caveats, translate internal tags/RPCs/line
-    numbers (keep-and-define only load-bearing terms the reader acts on,
-    unbackticked), and end the overview with a direct closing question (e.g.,
+    `**Now**`, `**Up next**`, or `Round X settled:` ledgers. Inside
+    `ask_question`'s `question` field (Pure CommonMark below, or the GUI HTML
+    adapter in `armature_antigravity.md`), write **as short as needed to plainly
+    and adequately communicate**: hard max `<= 300` words visible on normal
+    decision cards, and up to `<= 400` words on single-turn mixed report-and-ask
+    or follow-up cards (keeping the findings summary inside the box before the
+    options, up to ~150 words above the divider, unless a safety caveat needs
+    more). Apply behavior-first plain wording and brief context on all turns
+    (not only Pass 1): open with 2 to 3 short sentences (or up to 3 short
+    bullets) covering what this is, why it matters now, and whether the action
+    is temporary or reversible; state concrete facts (no vague labels like
+    `"is safe"`, `"is fine"`, `"looks good"`, or `"is clean"`); weave any prior
+    settled choice into the opening clause; keep sentences `<= 25` words in
+    active voice with zero em-dashes and zero AI filler; preserve all
+    risk-bearing caveats; translate raw tags, RPCs, and line numbers while
+    pairing every needed tool, script, or job with its plain role and exact name
+    (unbackticked in prose, e.g., `"the daily backup job (daily_backup)"`); move
+    extra counts, paths, and unrelated later choices to a linked file or bottom
+    Details section; and end the overview with a direct closing question (e.g.,
     `"How would you like to proceed?"`):
 
     ```markdown
     ## <Topic>
 
-    <1-2 short plain-English sentences (or up to 3 short bullets for distinct facts) ending with a direct closing question.>
+    <2-3 short plain-English sentences (or up to 3 short bullets) covering what this is, why it matters now, and whether it is temporary or reversible, ending with a direct closing question.>
 
     #### OPTIONS
 
     1. **<Option 1 name>** *(Recommended)*
-
-       <One short plain-English sentence explaining what Option 1 does and why it is recommended (optional if the title says it all).>
 
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>
 
     2. **<Option 2 name>**
 
-       <One short plain-English sentence explaining what Option 2 does and what happens (optional if the title says it all).>
-
        - **Pros:** <single-clause benefit>
        - **Cons:** <single-clause trade-off>
     ```
 
-    Omit fenced `text` ASCII flow diagrams, `Implications:` lines (fold
-    operational impact into each option's summary), redundant bottom
-    `Recommendation:` blocks (Option 1 carries `Recommended` and its summary
-    explains why), and `Safe to ignore for now:` lines. Never put raw
-    internal symbol/RPC/tag names in headlines, overviews, or option names on
-    any `ask_question` turn (keep-and-define only load-bearing terms the reader
-    directly acts on); match `options` 1:1 to `<Option name>` titles (Option 1
-    prefixed with `"(Recommended) "`), plus
+    Omit indented option summary sentences whenever the option title and
+    `Pros:`/`Cons:` already explain the choice (add one short sentence only when
+    needed for non-obvious operational impact or Option 1's rationale). Omit
+    fenced `text` ASCII flow diagrams, `Implications:` lines, redundant bottom
+    `Recommendation:` blocks, and `Safe to ignore for now:` lines. Never dump
+    unexplained code symbols, RPCs, or tags in headlines, overviews, or option
+    names; match `options` 1:1 to `<Option name>` titles (Option 1 prefixed with
+    `"(Recommended) "`), plus
     `"I need more context, zoom out and give examples"` on substantive turns.
-    When the user asks a purely informational follow-up (no open decision),
-    answer in chat starting with `# <Topic>` (H1) and skip `ask_question`. When
-    the user asks a follow-up or selects zoom-out (`"zoom out"` / `"too vague"`)
-    while a decision remains open, make zero file-read/search calls on zoom-out,
-    write a one-line chat lead-in, and put `## <Follow-Up Topic>` plus the
-    plain-English answer or 1–2 concrete domain examples above `---` (or the
-    host GUI hairline divider) followed by the rewritten decision inside
-    `ask_question`'s `question` field. In Plain-Text Question Mode (fallback
-    only), render `# <Topic>`, plain overview, `#### OPTIONS`, the pure
-    CommonMark nested ordered list options above, and `- Pick N if <condition>.`
-    lines directly in chat without calling `ask_question`.
+    For purely informational follow-ups (no open decision), answer in chat
+    starting with `# <Topic>` (H1) and skip `ask_question`. For mixed
+    report-and-ask turns, follow-ups, or zoom-outs while a decision remains open
+    (zero file-read/search calls on zoom-out), write a one-line chat lead-in and
+    put `## <Findings or Follow-Up Topic>` plus the brief plain-English summary
+    or 1 to 2 concrete examples above `---` (or the GUI hairline divider)
+    followed by the decision below inside `ask_question`'s `question` field. In
+    Plain-Text Question Mode (fallback only), render `# <Topic>`, overview,
+    `#### OPTIONS`, the pure CommonMark nested list above, and
+    `- Pick N if <condition>.` lines directly in chat without calling
+    `ask_question`.
 -   **Recursive Grill Engine (`Depth <= 2`):** Round choices spawn 1–2 Tier 1
     operational follow-up questions (failure modes, timeouts, concurrency,
     schema evolution, proto3 zero-values/`FieldMask`, GraphQL `@key`

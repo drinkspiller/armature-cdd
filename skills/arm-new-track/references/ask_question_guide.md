@@ -22,19 +22,20 @@ review gates):
     overview, `OPTIONS` eyebrow, big bold numbered option titles with
     `Recommended` on Option 1, hanging indent, and bold `Pros:`/`Cons:`). Write
     **as short as needed to plainly and adequately communicate** (hard max
-    `<= 300` words of visible copy unless a safety caveat needs more; do not pad
-    short checks). Apply the plain-language standard on every `ask_question`
-    turn (not only Pass 1): state concrete facts (never vague labels like
-    `"is safe"`, `"is fine"`, `"looks good"`, or `"is clean"`), translate raw
-    tags/RPCs/line numbers while keeping-and-defining load-bearing terms the
-    reader acts on (unbackticked in prose), keep sentences `<= 25` words in
-    active voice with flat factual tone, preserve all risk-bearing caveats, and
-    end the overview with a direct closing question (e.g., `"How would you like
-    to proceed?"`; `"The choice here is <X>."` remains allowed). Omit
-    `Implications:`, redundant bottom `Recommendation:` blocks, and
-    `Safe to ignore for now:` lines; fold operational impact (and Option 1's
-    rationale) into each option's indented summary (optional when the option
-    title already says it all).
+    `<= 300` words normal, `<= 400` words on single-turn mixed report-and-ask or
+    follow-up cards keeping findings above the divider up to ~150 words, unless
+    a safety caveat needs more). Apply brief context and plain wording on every
+    `ask_question` turn: open with 2 to 3 short sentences covering what this is,
+    why it matters now, and whether the action is temporary or reversible; state
+    concrete facts (never vague labels like `"is safe"`, `"is fine"`,
+    `"looks good"`, or `"is clean"`); pair every needed tool, script, or job
+    with its plain role and exact name (unbackticked in prose) while translating
+    raw tags/RPCs/line numbers; keep sentences `<= 25` words in active voice
+    with zero em-dashes; preserve risk-bearing caveats; omit redundant option
+    summaries whenever the title and `Pros:`/`Cons:` already explain the choice;
+    and end the overview with a direct closing question (e.g.,
+    `"How would you like to proceed?"`). Omit `Implications:`, redundant bottom
+    `Recommendation:` blocks, and `Safe to ignore for now:` lines.
 
     -   **Antigravity GUI Panels (Antigravity IDE, Hub, Desktop, and compatible
         rich-HTML chat hosts):**

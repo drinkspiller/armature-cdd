@@ -206,14 +206,18 @@ implementation plan is drafted:
     `status: draft` and `armature/active_context.md`) rather than reprinted at
     the top of every chat message. Each turn opens directly with a clean
     `# <Topic>` (H1) headline grounded in familiar domain nouns from the request
-    and a `1–2` sentence (or up to `3` short bullet) plain-English overview
-    free of code symbols, backend jargon, and fenced `text` ASCII flow diagram
-    blocks (with concrete facts, no vague status labels like `"is safe"`, and
-    a direct closing question), written as short as needed to plainly and
-    adequately communicate (hard max `<= 300` words visible unless a safety
-    caveat needs more), followed by the `Options` eyebrow, 2–4 container-free
-    numbered options with `Recommended` on Option 1, an optional indented
-    short summary, and indented bold `Pros:` / `Cons:` (omitting
+    and a `2-3` sentence (or up to `3` short bullet) brief-context overview
+    covering what this is, why it matters now, and whether it is temporary or
+    reversible (pairing every needed tool with its plain role and exact name,
+    free of unexplained code symbols, backend jargon, and fenced `text` ASCII
+    flow diagrams, with concrete facts, no vague labels like `"is safe"`, and a
+    direct closing question), written as short as needed to plainly and
+    adequately communicate (hard max `<= 300` words normal, `<= 400` words on
+    single-turn mixed report-and-ask or follow-up cards keeping findings above
+    the divider), followed by the `Options` eyebrow, 2–4 container-free numbered
+    options with `Recommended` on Option 1, omitting redundant option summaries
+    when titles and `Pros:`/`Cons:` already explain the choice, and indented
+    bold `Pros:` / `Cons:` (omitting
     `Implications:`, `Safe to ignore for now`, and redundant bottom
     `Recommendation:` blocks). Modal choices match `<Option name>`
     in 1-to-1 order followed by
@@ -744,4 +748,4 @@ Armature preserves **transparent dual-discovery**:
 
 ## Version
 
-Current: **v0.46.0**: See [CHANGELOG.md](CHANGELOG.md) for release notes.
+Current: **v0.47.0**: See [CHANGELOG.md](CHANGELOG.md) for release notes.

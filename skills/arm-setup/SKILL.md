@@ -132,10 +132,12 @@ project).
             unless Plain-Text Question Mode applies) and invoke `ask_question`
             in that exact same step with the full structured Markdown decision
             inside `questions[0].question` (as short as needed, hard max
-            `<= 300` words unless a safety caveat needs more; do not pad short
-            checks; concrete facts with no vague labels like `"is safe"`,
+            `<= 300` words normal or `<= 400` words on mixed turns; open with
+            brief context on what this is, why it matters now, and whether it is
+            reversible; concrete facts with no vague labels like `"is safe"`,
             `"is fine"`, `"looks good"`, or `"is clean"`, sentences `<= 25`
-            words):
+            words, omitting redundant option summaries when titles and
+            `Pros:`/`Cons:` already explain the choice):
             -   *Inside `questions[0].question`:* `## Context Discovery Scope`,
                 an unlabeled overview stating what changes in practice depending
                 on the scope (history-backed setup docs versus a quick
